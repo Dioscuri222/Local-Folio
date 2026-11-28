@@ -621,22 +621,7 @@ def build_extended_pdf_router(
             if order_clean == "reverse":
                 indices = list(range(total - 1, -1, -1))
             else:
-                indices = []
-                for part in order.split(","):
-                    tok = part.strip()
-                    if not tok:
-                        continue
-                    if "-" in tok:
-                        a, b = tok.split("-", 1)
-                        ia, ib = int(a.strip()), int(b.strip())
-                        step = 1 if ia <= ib else -1
-                        for p in range(ia, ib + step, step):
-                            if 1 <= p <= total:
-                                indices.append(p - 1)
-                    else:
-                        p = int(tok)
-                        if 1 <= p <= total:
-                            indices.append(p - 1)
+                indices = parse_page_ranges(order, total)
             if not indices:
                 raise ValueError(f"Specify a valid page order (1-{total}, e.g. '3, 1, 2' or 'reverse').")
 
@@ -1195,7 +1180,13 @@ def build_extended_pdf_router(
                     in_html.write_text(html_str, encoding="utf-8")
                     source_arg = in_html.as_uri()
                 else:
-                    source_arg = target_url if target_url.startswith(("http://", "https://")) else f"https://{target_url}"
+                    from urllib.parse import urlparse
+
+                    candidate = target_url if target_url.startswith(("http://", "https://")) else f"https://{target_url}"
+                    parsed = urlparse(candidate)
+                    if parsed.scheme not in ("http", "https") or not parsed.netloc or any(c.isspace() for c in candidate):
+                        raise ValueError("Enter a valid http:// or https:// URL.")
+                    source_arg = candidate
 
                 job_update(job_id, 1, 2, "Printing page to PDF...")
                 cmd = [

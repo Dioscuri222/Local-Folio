@@ -377,27 +377,32 @@ def iter_pdf_pages_pil(pdf_bytes: bytes, scale: float = 1.5):
 
 
 def parse_page_ranges(range_str: str, total_pages: int) -> List[int]:
-    """Parse 1-based page range string like '1-3, 5, 9-7' into ordered 0-based indices."""
+    """Parse 1-based page range string like '1-3, 5, 9-7' into ordered 0-based indices (ignores invalid tokens)."""
     indices: List[int] = []
     seen = set()
-    for part in range_str.split(","):
+    for part in (range_str or "").split(","):
         token = part.strip()
         if not token:
             continue
-        if "-" in token:
-            start_s, end_s = token.split("-", 1)
-            start = max(1, min(total_pages, int(start_s.strip())))
-            end = max(1, min(total_pages, int(end_s.strip())))
-            step = 1 if start <= end else -1
-            for p in range(start, end + step, step):
-                if p - 1 not in seen:
+        try:
+            if "-" in token:
+                start_s, end_s = token.split("-", 1)
+                if not start_s.strip() or not end_s.strip():
+                    continue
+                start = max(1, min(total_pages, int(start_s.strip())))
+                end = max(1, min(total_pages, int(end_s.strip())))
+                step = 1 if start <= end else -1
+                for p in range(start, end + step, step):
+                    if p - 1 not in seen:
+                        seen.add(p - 1)
+                        indices.append(p - 1)
+            else:
+                p = int(token)
+                if 1 <= p <= total_pages and (p - 1) not in seen:
                     seen.add(p - 1)
                     indices.append(p - 1)
-        else:
-            p = int(token)
-            if 1 <= p <= total_pages and (p - 1) not in seen:
-                seen.add(p - 1)
-                indices.append(p - 1)
+        except ValueError:
+            continue
     return indices
 
 
@@ -580,14 +585,17 @@ async def convert_url(
     llm_base_url: Optional[str] = Form(None),
     llm_model: Optional[str] = Form(None),
 ):
-    try:
+    def _run_url():
         md_engine = create_markitdown_instance(
             llm_api_key=llm_api_key.strip() if llm_api_key else None,
             llm_base_url=llm_base_url.strip() if llm_base_url else None,
             llm_model=llm_model.strip() if llm_model else None,
         )
         result = md_engine.convert_url(url.strip())
-        text = (result.text_content or "").strip()
+        return (result.text_content or "").strip()
+
+    try:
+        text = await asyncio.to_thread(_run_url)
     except Exception as exc:
         return JSONResponse(status_code=500, content={"error": str(exc)})
 

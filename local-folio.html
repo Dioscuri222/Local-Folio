@@ -264,11 +264,7 @@
       transform: scale(1.01);
     }
 
-    /* Clean Full-Pill Search Bar & Active Item Border (No conic-gradient godray) */
-    @keyframes search-word-wipe {
-      from { clip-path: inset(0 92% 0 0); opacity: 0.35; }
-      to { clip-path: inset(0 0 0 0); opacity: 1; }
-    }
+    /* Clean Full-Pill Search Bar & Active Item Border */
     .search-trace-bar {
       border: 1.5px solid var(--border-strong);
       border-radius: 9999px;
@@ -282,14 +278,11 @@
     }
     .search-trace-item {
       border: 1.5px solid transparent;
-      transition: background-color 150ms ease, border-color 150ms ease;
+      transition: background-color 120ms ease, border-color 120ms ease;
     }
     .search-trace-item[data-active="true"] {
       border-color: var(--accent);
       background-color: var(--accent-soft);
-    }
-    .search-wipe-in {
-      animation: search-word-wipe 220ms var(--ease-smooth-out) both;
     }
 
     .cafe-aura {
@@ -1797,6 +1790,14 @@
       const sizes = ['B', 'KB', 'MB', 'GB'];
       const i = Math.floor(Math.log(bytes) / Math.log(k));
       return parseFloat((bytes / Math.pow(k, i)).toFixed(1)) + ' ' + sizes[i];
+    }
+    function triggerBlobDownload(blob, filename) {
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 15000);
     }
     function copyToClipboard(text) {
       if (navigator.clipboard && window.isSecureContext) {
@@ -3991,10 +3992,7 @@
 
       const stem = (files[0]?.name || 'document').replace(/\.[^/.]+$/, '');
       const downloadBlob = (blob, filename) => {
-        const a = document.createElement('a');
-        a.href = URL.createObjectURL(blob);
-        a.download = filename;
-        a.click();
+        triggerBlobDownload(blob, filename);
         return { blob, filename };
       };
 
@@ -4507,10 +4505,7 @@
           if (failures.length) zip.file('_ERRORS.txt', failures.map(f => `${f.name}: ${f.msg}`).join('\n'));
           const zipBlob = await zip.generateAsync({ type: 'blob' });
           const zipName = `local-folio_${activePdfTool}_batch_${outputs.length}-files.zip`;
-          const zLink = document.createElement('a');
-          zLink.href = URL.createObjectURL(zipBlob);
-          zLink.download = zipName;
-          zLink.click();
+          triggerBlobDownload(zipBlob, zipName);
           pdfResultInfo.textContent = `Downloaded ${zipName} (${outputs.length}/${runQueue.length} files${failures.length ? `, ${failures.length} failed` : ''}, ${formatBytes(zipBlob.size)})`;
           pdfSessionCompleted = true;
           showToast(failures.length ? `Batch done: ${outputs.length} ok, ${failures.length} failed (see _ERRORS.txt)` : `Batch done: ${outputs.length} files saved as .ZIP`, failures.length ? 'warning' : 'success');
@@ -4525,10 +4520,7 @@
         }
 
         const { blob, filename, res } = outputs[0];
-        const link = document.createElement('a');
-        link.href = URL.createObjectURL(blob);
-        link.download = filename;
-        link.click();
+        triggerBlobDownload(blob, filename);
 
         const orig = Number(res.headers.get('X-Original-Size') || 0);
         const comp = Number(res.headers.get('X-Compressed-Size') || 0);
@@ -4859,6 +4851,19 @@
       });
     }
 
+    function updateSearchActiveRow(scrollToActive = false) {
+      const container = document.getElementById('feature-search-results');
+      if (!container) return;
+      const rows = container.querySelectorAll('.search-trace-item');
+      rows.forEach((el, i) => {
+        const isAct = i === searchActiveIdx;
+        el.dataset.active = String(isAct);
+        if (isAct && scrollToActive) {
+          el.scrollIntoView({ block: 'nearest' });
+        }
+      });
+    }
+
     function renderFeatureSearchResults(query) {
       const container = document.getElementById('feature-search-results');
       const countEl = document.getElementById('feature-search-count');
@@ -4874,9 +4879,7 @@
         const row = document.createElement('button');
         row.type = 'button';
         row.dataset.active = String(active);
-        row.className = `search-trace-item w-full text-left px-3.5 py-2.5 rounded-xl flex items-center gap-3 ${
-          active ? '' : 'hover:bg-[var(--bg-elevated)]'
-        }`;
+        row.className = 'search-trace-item w-full text-left px-3.5 py-2.5 rounded-xl flex items-center gap-3 hover:bg-[var(--bg-elevated)]';
         const badgeHtml = q && item.matchBadge
           ? `<span class="text-[10px] font-mono font-semibold px-2 py-0.5 rounded-full ${item.matchBadge === 'Best Match' ? 'bg-[var(--accent)] text-[var(--accent-fg)]' : 'bg-[var(--accent-soft)] text-[var(--accent)]'} shrink-0">${escapeHtml(item.matchBadge)}</span>`
           : '';
@@ -4884,7 +4887,7 @@
           <div class="w-9 h-9 rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-hairline)] flex items-center justify-center text-[var(--accent)] shrink-0">
             <i data-lucide="${item.icon}" class="w-4 h-4"></i>
           </div>
-          <div class="min-w-0 flex-grow search-wipe-in" style="animation-delay: ${Math.min(idx * 18, 120)}ms;">
+          <div class="min-w-0 flex-grow">
             <div class="flex items-center justify-between gap-2">
               <div class="flex items-center gap-2 min-w-0">
                 <span class="text-xs font-semibold text-[var(--ink-primary)] truncate">${escapeHtml(item.title)}</span>
@@ -4896,14 +4899,13 @@
           </div>`;
         row.addEventListener('mouseenter', () => {
           searchActiveIdx = idx;
-          container.querySelectorAll('.search-trace-item').forEach((el, i) => {
-            el.dataset.active = String(i === idx);
-          });
+          updateSearchActiveRow(false);
         });
         row.addEventListener('click', () => { closeFeatureSearch(); item.action(); });
         container.appendChild(row);
       });
       refreshIcons();
+      updateSearchActiveRow(true);
     }
 
     // ── Full-Tab (100% Viewport) Drag & Drop Controller ──────────────────────
@@ -5010,13 +5012,13 @@
           e.preventDefault();
           if (searchFilteredItems.length) {
             searchActiveIdx = (searchActiveIdx + 1) % searchFilteredItems.length;
-            renderFeatureSearchResults(searchInput.value);
+            updateSearchActiveRow(true);
           }
         } else if (e.key === 'ArrowUp') {
           e.preventDefault();
           if (searchFilteredItems.length) {
             searchActiveIdx = (searchActiveIdx - 1 + searchFilteredItems.length) % searchFilteredItems.length;
-            renderFeatureSearchResults(searchInput.value);
+            updateSearchActiveRow(true);
           }
         } else if (e.key === 'Enter') {
           e.preventDefault();
