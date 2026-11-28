@@ -264,6 +264,50 @@
       transform: scale(1.01);
     }
 
+    /* #4 Border Trace — Glowing line traces the full search bar & active list item; words wipe in */
+    @property --trace-angle {
+      syntax: '<angle>';
+      initial-value: 0deg;
+      inherits: false;
+    }
+    @keyframes border-trace-spin {
+      to { --trace-angle: 360deg; }
+    }
+    @keyframes search-word-wipe {
+      from { clip-path: inset(0 92% 0 0); opacity: 0.35; }
+      to { clip-path: inset(0 0 0 0); opacity: 1; }
+    }
+    .search-trace-bar {
+      border: 2px solid var(--border-strong);
+      border-radius: 9999px;
+      background-color: var(--bg-elevated);
+      transition: box-shadow 220ms var(--ease-smooth-out), transform 220ms var(--ease-smooth-out);
+    }
+    .search-trace-bar:focus-within,
+    .search-trace-bar.is-tracing {
+      border-color: transparent;
+      background:
+        linear-gradient(var(--bg-elevated), var(--bg-elevated)) padding-box,
+        conic-gradient(from var(--trace-angle), var(--border-hairline) 0%, var(--accent) 38%, var(--gold) 68%, var(--accent) 92%, var(--border-hairline) 100%) border-box;
+      animation: border-trace-spin 2.4s linear infinite;
+      box-shadow: 0 0 0 3.5px var(--accent-soft), 0 8px 22px -6px rgba(124, 77, 43, 0.30);
+    }
+    .search-trace-item {
+      border: 1.5px solid transparent;
+      transition: background-color 160ms ease, transform 160ms ease, box-shadow 160ms ease;
+    }
+    .search-trace-item[data-active="true"] {
+      border-color: transparent;
+      background:
+        linear-gradient(var(--accent-soft), var(--accent-soft)) padding-box,
+        conic-gradient(from var(--trace-angle), var(--border-hairline) 0%, var(--accent) 45%, var(--gold) 75%, var(--accent) 100%) border-box;
+      animation: border-trace-spin 2.8s linear infinite;
+      box-shadow: 0 2px 12px -3px rgba(124, 77, 43, 0.20);
+    }
+    .search-wipe-in {
+      animation: search-word-wipe 240ms var(--ease-smooth-out) both;
+    }
+
     .cafe-aura {
       background:
         radial-gradient(620px 320px at 50% 40%, var(--accent-soft), transparent 72%),
@@ -1329,17 +1373,19 @@
     </div>
   </div>
 
-  <!-- Feature Search Command Palette Modal -->
+  <!-- Feature Search Command Palette Modal (#4 Border Trace UI) -->
   <div id="feature-search-modal" role="dialog" aria-modal="true" aria-label="Search Local-Folio tools" class="fixed inset-0 bg-black/45 backdrop-blur-xs z-50 hidden flex items-start justify-center pt-16 sm:pt-24 px-4">
     <div class="w-full max-w-xl rounded-2xl bg-[var(--bg-panel)] border border-[var(--border-strong)] card-elevated overflow-hidden">
-      <div class="flex items-center gap-3 px-4 py-3.5 border-b border-[var(--border-hairline)]">
-        <i data-lucide="search" class="w-4 h-4 text-[var(--accent)] shrink-0"></i>
-        <input id="feature-search-input" type="text" placeholder="Search 31 local tools (e.g. Merge, Word, Watermark, OCR, Redact)..." autocomplete="off" class="w-full bg-transparent text-sm text-[var(--ink-primary)] placeholder-[var(--ink-muted)] focus:outline-none" />
-        <kbd class="hidden sm:inline-block px-2 py-0.5 text-[10px] font-mono rounded-md bg-[var(--bg-elevated)] border border-[var(--border-hairline)] text-[var(--ink-muted)]">ESC</kbd>
+      <div class="p-3.5 pb-3 border-b border-[var(--border-hairline)] bg-[var(--bg-panel)]">
+        <div id="feature-search-bar-wrap" class="search-trace-bar is-tracing flex items-center gap-3 px-4 py-2.5">
+          <i data-lucide="search" class="w-4 h-4 text-[var(--accent)] shrink-0"></i>
+          <input id="feature-search-input" type="text" placeholder="Search or type what you want (e.g. jpg to pdf, compress, tanda tangan, ocr)..." autocomplete="off" class="w-full bg-transparent text-sm text-[var(--ink-primary)] placeholder-[var(--ink-muted)] focus:outline-none" />
+          <kbd class="hidden sm:inline-block px-2 py-0.5 text-[10px] font-mono rounded-full bg-[var(--bg-panel)] border border-[var(--border-hairline)] text-[var(--ink-muted)] shrink-0">ESC</kbd>
+        </div>
       </div>
-      <div id="feature-search-results" class="max-h-[380px] overflow-y-auto p-2 space-y-1"></div>
+      <div id="feature-search-results" class="max-h-[380px] overflow-y-auto p-2.5 space-y-1.5"></div>
       <div class="px-4 py-2 bg-[var(--bg-elevated)]/70 border-t border-[var(--border-hairline)] flex items-center justify-between text-[11px] text-[var(--ink-muted)] font-mono">
-        <span>Use ↑ ↓ and Enter to open tool</span>
+        <span>Use ↑ ↓ and Enter to open tool • Typo &amp; intent tolerant</span>
         <span id="feature-search-count">31 tools</span>
       </div>
     </div>
@@ -4563,17 +4609,103 @@
       }
     }
 
-    // ── Global Feature Search Command Palette (Center Header Magnifying Glass) ─
+    // ── Global Feature Search Command Palette (Predictive Fuzzy + Intent Engine) ─
     let searchFilteredItems = [];
     let searchActiveIdx = 0;
 
+    // Semantic aliases (English + Indonesian + file extensions) & directional conversion tags
+    const TOOL_SEARCH_META = {
+      'view:convert': { aliases: 'markitdown markdown md convert document docx xlsx pptx html epub zip youtube url konversi dokumen ke markdown', from: ['pdf', 'word', 'excel', 'ppt', 'html', 'image'], to: ['md', 'markdown', 'text'] },
+      'view:ocr': { aliases: 'rapidocr ocr image photo picture scan extract text baca teks foto gambar hasil scan kamera', from: ['image', 'jpg', 'png', 'photo', 'pdf'], to: ['text', 'txt', 'word'] },
+      'merge': { aliases: 'combine join unite concat gabung satukan pdf beberapa file', from: ['pdf'], to: ['pdf'] },
+      'split': { aliases: 'extract pages separate burst divide cut pisah potong pecah bagi ambil halaman', from: ['pdf'], to: ['pdf'] },
+      'remove-pages': { aliases: 'delete drop erase trim pages hapus buang hilangkan halaman', from: ['pdf'], to: ['pdf'] },
+      'organize': { aliases: 'reorder sort arrange sequence move thumbnails urutkan susun geser halaman', from: ['pdf'], to: ['pdf'] },
+      'rotate': { aliases: 'turn flip spin orientation landscape portrait putar balik miring 90 180 270', from: ['pdf'], to: ['pdf'] },
+      'crop': { aliases: 'trim margins borders cut edges potong pinggir tepi margin', from: ['pdf'], to: ['pdf'] },
+      'compress': { aliases: 'shrink reduce size optimize smaller kecilkan kompres perkecil ukuran mb kb', from: ['pdf'], to: ['pdf'] },
+      'repair': { aliases: 'fix recover broken corrupted damaged rusak perbaiki error xref', from: ['pdf'], to: ['pdf'] },
+      'ocr-pdf': { aliases: 'searchable scan text extract rapidocr baca teks pdf scan', from: ['pdf'], to: ['text', 'txt', 'pdf'] },
+      'pdf-to-pdfa': { aliases: 'archival iso standard long term preservation arsip pdfa 1b 2b 3b', from: ['pdf'], to: ['pdfa', 'pdf'] },
+      'to-word': { aliases: 'pdf to word pdf to doc pdf to docx editable microsoft word ubah pdf ke word', from: ['pdf'], to: ['word', 'doc', 'docx'] },
+      'to-pptx': { aliases: 'pdf to powerpoint pdf to ppt pdf to pptx slides presentation presentasi ubah pdf ke ppt', from: ['pdf'], to: ['ppt', 'pptx', 'powerpoint', 'slide'] },
+      'to-excel': { aliases: 'pdf to excel pdf to xlsx pdf to xls pdf to csv spreadsheet table tabel laporan keuangan', from: ['pdf'], to: ['excel', 'xls', 'xlsx', 'csv', 'table'] },
+      'to-images': { aliases: 'pdf to jpg pdf to jpeg pdf to png pdf to image render pages export pictures ubah pdf ke gambar foto', from: ['pdf'], to: ['image', 'jpg', 'jpeg', 'png', 'photo'] },
+      'to-markdown': { aliases: 'pdf to markdown pdf to md text markitdown', from: ['pdf'], to: ['md', 'markdown', 'text'] },
+      'word-to-pdf': { aliases: 'word to pdf doc to pdf docx to pdf microsoft word ubah word ke pdf', from: ['word', 'doc', 'docx'], to: ['pdf'] },
+      'pptx-to-pdf': { aliases: 'powerpoint to pdf ppt to pdf pptx to pdf slides to pdf presentasi ke pdf', from: ['ppt', 'pptx', 'powerpoint', 'slide'], to: ['pdf'] },
+      'excel-to-pdf': { aliases: 'excel to pdf xls to pdf xlsx to pdf spreadsheet to pdf tabel ke pdf', from: ['excel', 'xls', 'xlsx', 'table'], to: ['pdf'] },
+      'from-images': { aliases: 'jpg to pdf jpeg to pdf png to pdf webp to pdf bmp to pdf image to pdf images to pdf photo to pdf picture to pdf gambar ke pdf foto ke pdf ubah foto jadi pdf', from: ['image', 'jpg', 'jpeg', 'png', 'webp', 'bmp', 'photo', 'gambar', 'foto'], to: ['pdf'] },
+      'html-to-pdf': { aliases: 'web to pdf url to pdf website to pdf webpage html htm link ke pdf', from: ['html', 'htm', 'url', 'web'], to: ['pdf'] },
+      'watermark': { aliases: 'stamp draft confidential branding text overlay tanda air stempel tulisan', from: ['pdf'], to: ['pdf'] },
+      'page-numbers': { aliases: 'numbering pagination footer header halaman penomoran nomor halaman', from: ['pdf'], to: ['pdf'] },
+      'sign': { aliases: 'signature autograph e-sign draw hand tanda tangan ttd paraf', from: ['pdf'], to: ['pdf'] },
+      'compare': { aliases: 'diff difference changes side by side version review bandingkan perbedaan revisi', from: ['pdf'], to: ['html', 'diff'] },
+      'protect': { aliases: 'encrypt password lock security permissions kunci sandi proteksi amankan', from: ['pdf'], to: ['pdf'] },
+      'unlock': { aliases: 'decrypt remove password open lockedprotected buka kunci hapus sandi', from: ['pdf'], to: ['pdf'] },
+      'redact': { aliases: 'censor black out sanitize hide sensitive destroy text sensor tutupi hapus teks rahasia', from: ['pdf'], to: ['pdf'] },
+      'ai-summarize': { aliases: 'ai summary llm chat executive notes bullets tldr ringkas rangkum kesimpulan', from: ['pdf'], to: ['md', 'summary', 'text'] },
+      'workflow': { aliases: 'custom pipeline automate chain multi step batch makro otomasi gabung langkah', from: ['pdf'], to: ['pdf'] }
+    };
+
+    const FORMAT_SYNONYMS = {
+      jpg: ['image', 'jpg', 'jpeg', 'png', 'photo', 'gambar', 'foto', 'pic', 'picture', 'webp'],
+      word: ['word', 'doc', 'docx', 'dokumen'],
+      excel: ['excel', 'xls', 'xlsx', 'csv', 'table', 'tabel', 'spreadsheet'],
+      ppt: ['ppt', 'pptx', 'powerpoint', 'slide', 'presentasi'],
+      pdf: ['pdf'],
+      pdfa: ['pdfa'],
+      html: ['html', 'htm', 'web', 'url', 'website'],
+      md: ['md', 'markdown'],
+      text: ['text', 'txt', 'teks', 'ocr']
+    };
+
+    function normalizeFormatConcept(tok) {
+      const t = (tok || '').toLowerCase().replace(/^\./, '');
+      for (const [canon, list] of Object.entries(FORMAT_SYNONYMS)) {
+        if (list.includes(t)) return [canon, ...list];
+      }
+      return [t];
+    }
+
+    // Fast Damerau-Levenshtein distance for typo tolerance ("compres" -> "compress", "jgp" -> "jpg")
+    function editDistance(a, b) {
+      if (a === b) return 0;
+      const la = a.length, lb = b.length;
+      if (!la) return lb;
+      if (!lb) return la;
+      if (Math.abs(la - lb) > 2) return 99;
+      const dp = Array.from({ length: la + 1 }, () => new Array(lb + 1).fill(0));
+      for (let i = 0; i <= la; i++) dp[i][0] = i;
+      for (let j = 0; j <= lb; j++) dp[0][j] = j;
+      for (let i = 1; i <= la; i++) {
+        for (let j = 1; j <= lb; j++) {
+          const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+          dp[i][j] = Math.min(dp[i - 1][j] + 1, dp[i][j - 1] + 1, dp[i - 1][j - 1] + cost);
+          if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) {
+            dp[i][j] = Math.min(dp[i][j], dp[i - 2][j - 2] + 1);
+          }
+        }
+      }
+      return dp[la][lb];
+    }
+
+    function isSubsequence(needle, hay) {
+      let i = 0;
+      for (let j = 0; j < hay.length && i < needle.length; j++) {
+        if (needle[i] === hay[j]) i++;
+      }
+      return i === needle.length;
+    }
+
     function getAllSearchableFeatures() {
       const core = [
-        { id: 'view:convert', title: 'MarkItDown Converter', desc: 'Unlimited batch document & URL-to-Markdown conversion with RapidOCR fallback.', cat: 'Main Workspace', icon: 'file-code-2', kw: 'markdown url docx pdf batch konversi', action: () => switchMainView('convert') },
-        { id: 'view:ocr', title: 'Batch Image & Photo OCR', desc: 'Extract clean text from dozens of photos or scanned PDFs with auto-rotation.', cat: 'Main Workspace', icon: 'scan-text', kw: 'image foto ocr gambar batch teks', action: () => switchMainView('ocr') }
+        { id: 'view:convert', toolKey: 'view:convert', title: 'MarkItDown Converter', desc: 'Unlimited batch document & URL-to-Markdown conversion with RapidOCR fallback.', cat: 'Main Workspace', icon: 'file-code-2', kw: 'markdown url docx pdf batch konversi', action: () => switchMainView('convert') },
+        { id: 'view:ocr', toolKey: 'view:ocr', title: 'Batch Image & Photo OCR', desc: 'Extract clean text from dozens of photos or scanned PDFs with auto-rotation.', cat: 'Main Workspace', icon: 'scan-text', kw: 'image foto ocr gambar batch teks', action: () => switchMainView('ocr') }
       ];
       const pdfItems = Object.entries(PDF_TOOLS_META).map(([id, m]) => ({
         id: `pdf:${id}`,
+        toolKey: id,
         title: m.title,
         desc: m.desc,
         cat: PDF_CAT_LABELS[m.cat] || 'PDF Tools',
@@ -4581,16 +4713,153 @@
         kw: `${m.kw || ''} ${m.accept || ''} pdf`,
         action: () => { switchMainView('pdf'); selectPdfTool(id, true); }
       }));
-      return [...core, ...pdfItems];
+      return [...core, ...pdfItems].map(item => {
+        const meta = TOOL_SEARCH_META[item.toolKey] || { aliases: '', from: [], to: [] };
+        const fullText = `${item.title} ${item.desc} ${item.cat} ${item.kw} ${meta.aliases}`.toLowerCase();
+        const words = Array.from(new Set(fullText.split(/[^a-z0-9]+/).filter(Boolean)));
+        const titleLower = item.title.toLowerCase();
+        const titleClean = titleLower.replace(/[^a-z0-9\s]/g, ' ').replace(/\s+/g, ' ').trim();
+        return { ...item, meta, fullText, words, titleLower, titleClean };
+      });
+    }
+
+    const SEARCH_STOP_WORDS = new Set(['to', 'ke', 'jadi', 'menjadi', 'into', 'for', 'in', 'on', 'the', 'a', 'an', 'and', 'dan', 'atau', 'or', 'ubah', 'convert', 'file', 'files']);
+
+    function scoreAndRankFeatures(rawQuery, allItems) {
+      const qClean = (rawQuery || '').toLowerCase().replace(/[^\w\s->]/g, ' ').replace(/\s+/g, ' ').trim();
+      if (!qClean) return allItems.map(it => ({ ...it, score: 1, matchBadge: '' }));
+
+      // 1. Detect directional conversion intent: "<src> to/ke/->/2 <dst>"
+      const dirMatch = qClean.match(/^([a-z0-9]+)\s*(?:to|ke|jadi|menjadi|into|->|2)\s*([a-z0-9]+)$/)
+        || qClean.match(/^([a-z]+?)2([a-z]+)$/);
+      const srcConcepts = dirMatch ? normalizeFormatConcept(dirMatch[1]) : null;
+      const dstConcepts = dirMatch ? normalizeFormatConcept(dirMatch[2]) : null;
+
+      const rawTokens = qClean.split(/\s+/).filter(Boolean);
+      const tokens = rawTokens.filter(t => !SEARCH_STOP_WORDS.has(t));
+      const effectiveTokens = tokens.length ? tokens : rawTokens;
+      const compactQuery = effectiveTokens.join('');
+
+      const scored = allItems.map(item => {
+        let score = 0;
+        let fuzzyUsed = false;
+        let matchedTokens = 0;
+
+        // Exact or cleaned phrase match in title / aliases
+        if (item.titleLower.includes(qClean) || item.titleClean.includes(qClean)) score += 140;
+        else if (item.fullText.includes(qClean)) score += 95;
+
+        // Directional conversion intent scoring ("jpg to pdf", "word to pdf", "jpg to word", etc.)
+        if (srcConcepts && dstConcepts) {
+          const hasSrc = item.meta.from.some(f => srcConcepts.includes(f));
+          const hasDst = item.meta.to.some(t => dstConcepts.includes(t));
+          const revSrc = item.meta.from.some(f => dstConcepts.includes(f));
+          const revDst = item.meta.to.some(t => srcConcepts.includes(t));
+          if (hasSrc && hasDst) {
+            score += 220; // Exact intended conversion direction!
+          } else if (revSrc && revDst) {
+            score += 45;  // Reverse conversion tool (still helpful context)
+          } else if (hasSrc || hasDst) {
+            score += 35;  // Partial step (e.g. "jpg to word" -> JPG to PDF + PDF to Word + Image OCR)
+          }
+        }
+
+        // Token-by-token smart matching (Exact -> Prefix -> Substring -> Synonym -> Typo Fuzzy)
+        for (const tok of effectiveTokens) {
+          const concepts = normalizeFormatConcept(tok);
+          let tokBest = 0;
+          let tokFuzzy = false;
+
+          for (const c of concepts) {
+            const isPrimary = c === tok;
+            const weight = isPrimary ? 1 : 0.85;
+            if (item.words.includes(c)) {
+              const base = item.titleClean.split(' ').includes(c) ? 55 : 42;
+              tokBest = Math.max(tokBest, base * weight);
+            } else if (item.words.some(w => w.startsWith(c))) {
+              const base = item.titleClean.split(' ').some(w => w.startsWith(c)) ? 44 : 32;
+              tokBest = Math.max(tokBest, base * weight);
+            } else if (c.length >= 3 && item.fullText.includes(c)) {
+              tokBest = Math.max(tokBest, 26 * weight);
+            }
+          }
+
+          // Typo tolerance via Damerau-Levenshtein distance if no direct match
+          if (tokBest === 0 && tok.length >= 3) {
+            const maxDist = tok.length >= 6 ? 2 : 1;
+            let bestDist = 99;
+            for (const w of item.words) {
+              if (Math.abs(w.length - tok.length) <= maxDist) {
+                const d = editDistance(tok, w);
+                if (d < bestDist) bestDist = d;
+                if (bestDist === 1) break;
+              }
+            }
+            if (bestDist <= maxDist) {
+              tokBest = bestDist === 1 ? 28 : 18;
+              tokFuzzy = true;
+            }
+          }
+
+          if (tokBest > 0) {
+            score += tokBest;
+            matchedTokens++;
+            if (tokFuzzy) fuzzyUsed = true;
+          }
+        }
+
+        // Multi-token coverage bonus: reward tools that match ALL meaningful query words
+        if (effectiveTokens.length > 1 && matchedTokens === effectiveTokens.length) {
+          score += 65;
+        } else if (effectiveTokens.length > 1 && matchedTokens < effectiveTokens.length) {
+          score *= (matchedTokens / effectiveTokens.length) * 0.75;
+        }
+
+        // Ordered subsequence fallback (e.g. "j2p", "ptw", "imgpdf")
+        if (score === 0 && compactQuery.length >= 2 && compactQuery.length <= 8) {
+          const titleInitials = item.titleClean.split(' ').map(w => w[0]).join('');
+          if (titleInitials.includes(compactQuery)) {
+            score += 34;
+            fuzzyUsed = true;
+          } else if (isSubsequence(compactQuery, item.titleClean.replace(/\s+/g, ''))) {
+            score += 19;
+            fuzzyUsed = true;
+          }
+        }
+
+        return { ...item, score: Math.round(score), fuzzyUsed };
+      });
+
+      const positive = scored.filter(it => it.score >= 18).sort((a, b) => b.score - a.score);
+      if (positive.length > 0) {
+        return positive.map((it, idx) => ({
+          ...it,
+          matchBadge: idx === 0 && it.score >= 90 ? (it.fuzzyUsed ? 'Guessed Match' : 'Best Match') : (it.fuzzyUsed ? 'Suggested' : '')
+        }));
+      }
+
+      // Zero dead-end fallback: pick top 4 closest tools by character overlap / edit distance
+      return scored
+        .map(it => {
+          let sim = 0;
+          for (const ch of new Set(compactQuery)) {
+            if (it.titleClean.includes(ch)) sim += 3;
+          }
+          return { ...it, score: sim, matchBadge: 'Suggested' };
+        })
+        .sort((a, b) => b.score - a.score)
+        .slice(0, 4);
     }
 
     function openFeatureSearch() {
       const modal = document.getElementById('feature-search-modal');
       const input = document.getElementById('feature-search-input');
+      const barWrap = document.getElementById('feature-search-bar-wrap');
       document.querySelectorAll('.t-expanding-tab[data-view]').forEach(btn => btn.setAttribute('aria-selected', 'false'));
       const searchBtn = document.getElementById('open-search-btn');
       if (searchBtn) searchBtn.setAttribute('aria-selected', 'true');
       modal.classList.remove('hidden');
+      if (barWrap) barWrap.classList.add('is-tracing');
       input.value = '';
       searchActiveIdx = 0;
       renderFeatureSearchResults('');
@@ -4609,39 +4878,44 @@
     function renderFeatureSearchResults(query) {
       const container = document.getElementById('feature-search-results');
       const countEl = document.getElementById('feature-search-count');
-      const q = (query || '').toLowerCase().trim();
+      const q = (query || '').trim();
       const all = getAllSearchableFeatures();
-      searchFilteredItems = q
-        ? all.filter(it => `${it.title} ${it.desc} ${it.cat} ${it.kw}`.toLowerCase().includes(q))
-        : all;
+      searchFilteredItems = scoreAndRankFeatures(q, all);
       if (searchActiveIdx >= searchFilteredItems.length) searchActiveIdx = 0;
       countEl.textContent = `${searchFilteredItems.length} tool${searchFilteredItems.length === 1 ? '' : 's'}`;
       container.innerHTML = '';
-
-      if (!searchFilteredItems.length) {
-        container.innerHTML = '<div class="p-6 text-center text-xs text-[var(--ink-muted)]">No matching tools found.</div>';
-        return;
-      }
 
       searchFilteredItems.forEach((item, idx) => {
         const active = idx === searchActiveIdx;
         const row = document.createElement('button');
         row.type = 'button';
-        row.className = `w-full text-left px-3.5 py-2.5 rounded-xl flex items-center gap-3 transition-colors ${
-          active ? 'bg-[var(--accent-soft)] border border-[var(--accent)]' : 'border border-transparent hover:bg-[var(--bg-elevated)]'
+        row.dataset.active = String(active);
+        row.className = `search-trace-item w-full text-left px-3.5 py-2.5 rounded-xl flex items-center gap-3 ${
+          active ? '' : 'hover:bg-[var(--bg-elevated)]'
         }`;
+        const badgeHtml = q && item.matchBadge
+          ? `<span class="text-[10px] font-mono font-semibold px-2 py-0.5 rounded-full ${item.matchBadge === 'Best Match' ? 'bg-[var(--accent)] text-[var(--accent-fg)]' : 'bg-[var(--accent-soft)] text-[var(--accent)]'} shrink-0">${escapeHtml(item.matchBadge)}</span>`
+          : '';
         row.innerHTML = `
           <div class="w-9 h-9 rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-hairline)] flex items-center justify-center text-[var(--accent)] shrink-0">
             <i data-lucide="${item.icon}" class="w-4 h-4"></i>
           </div>
-          <div class="min-w-0 flex-grow">
+          <div class="min-w-0 flex-grow search-wipe-in" style="animation-delay: ${Math.min(idx * 18, 120)}ms;">
             <div class="flex items-center justify-between gap-2">
-              <span class="text-xs font-semibold text-[var(--ink-primary)] truncate">${escapeHtml(item.title)}</span>
+              <div class="flex items-center gap-2 min-w-0">
+                <span class="text-xs font-semibold text-[var(--ink-primary)] truncate">${escapeHtml(item.title)}</span>
+                ${badgeHtml}
+              </div>
               <span class="text-[10px] font-mono px-2 py-0.5 rounded-md bg-[var(--bg-elevated)] text-[var(--ink-muted)] shrink-0">${escapeHtml(item.cat)}</span>
             </div>
             <p class="text-[11px] text-[var(--ink-muted)] truncate mt-0.5">${escapeHtml(item.desc)}</p>
           </div>`;
-        row.addEventListener('mouseenter', () => { searchActiveIdx = idx; });
+        row.addEventListener('mouseenter', () => {
+          searchActiveIdx = idx;
+          container.querySelectorAll('.search-trace-item').forEach((el, i) => {
+            el.dataset.active = String(i === idx);
+          });
+        });
         row.addEventListener('click', () => { closeFeatureSearch(); item.action(); });
         container.appendChild(row);
       });
