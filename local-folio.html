@@ -631,6 +631,9 @@
             <input type="checkbox" class="auto-session-toggle w-3.5 h-3.5 accent-[var(--accent)] cursor-pointer" checked />
             <span>Auto New Session</span>
           </label>
+          <button id="ocr-export-xlsx-btn" type="button" class="inline-flex items-center gap-1.5 min-h-[36px] px-3.5 text-xs font-semibold rounded-xl bg-[var(--bg-elevated)] border border-[var(--accent)] text-[var(--accent)] hover:bg-[var(--accent-soft)]" title="Export extracted tables/receipts as an Excel (.xlsx) workbook">
+            <i data-lucide="table" class="w-3.5 h-3.5"></i><span>Export All .XLSX</span>
+          </button>
           <button id="ocr-export-zip-btn" type="button" class="inline-flex items-center gap-1.5 min-h-[36px] px-3.5 text-xs font-semibold rounded-xl bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg)]">
             <i data-lucide="archive" class="w-3.5 h-3.5"></i><span>Export All .ZIP</span>
           </button>
@@ -688,6 +691,9 @@
           <div class="flex items-center gap-2">
             <button id="ocr-copy-btn" type="button" class="inline-flex items-center gap-1.5 min-h-[36px] px-3 text-xs font-medium rounded-xl bg-[var(--bg-panel)] border border-[var(--border-hairline)] hover:border-[var(--accent)] text-[var(--ink-primary)]">
               <i data-lucide="copy" class="w-3.5 h-3.5"></i><span>Copy Text</span>
+            </button>
+            <button id="ocr-download-xlsx-btn" type="button" class="inline-flex items-center gap-1.5 min-h-[36px] px-3.5 text-xs font-semibold rounded-xl bg-[var(--bg-panel)] border border-[var(--accent)] text-[var(--accent)] hover:bg-[var(--accent-soft)]" title="Download table/receipt as Excel (.xlsx)">
+              <i data-lucide="table" class="w-3.5 h-3.5"></i><span>.xlsx</span>
             </button>
             <button id="ocr-download-txt-btn" type="button" class="inline-flex items-center gap-1.5 min-h-[36px] px-3.5 text-xs font-semibold rounded-xl bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg)]">
               <i data-lucide="download" class="w-3.5 h-3.5"></i><span>.txt</span>
@@ -1172,13 +1178,26 @@
           </div>
         </div>
 
-        <!-- To Excel Options -->
-        <div id="pdf-options-to-excel" class="hidden">
-          <label for="pdf-excel-sheet-mode" class="block text-xs font-medium text-[var(--ink-secondary)] mb-1">Worksheet layout</label>
-          <select id="pdf-excel-sheet-mode" class="w-full min-h-[42px] px-3 text-xs rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-hairline)] text-[var(--ink-primary)]">
-            <option value="per_page">One worksheet per PDF page</option>
-            <option value="single">Merge all extracted tables into one sheet</option>
-          </select>
+        <!-- To Excel Options (Digital Tables + Scanned Table & Receipt RapidOCR) -->
+        <div id="pdf-options-to-excel" class="hidden grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div>
+            <label for="pdf-excel-sheet-mode" class="block text-xs font-medium text-[var(--ink-secondary)] mb-1">Worksheet layout</label>
+            <select id="pdf-excel-sheet-mode" class="w-full min-h-[42px] px-3 text-xs rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-hairline)] text-[var(--ink-primary)]">
+              <option value="per_page">One worksheet per page</option>
+              <option value="single">Merge all tables into one sheet</option>
+            </select>
+          </div>
+          <div>
+            <label for="pdf-excel-ocr-mode" class="block text-xs font-medium text-[var(--ink-secondary)] mb-1">Scanned Table &amp; Receipt OCR</label>
+            <select id="pdf-excel-ocr-mode" class="w-full min-h-[42px] px-3 text-xs rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-hairline)] text-[var(--ink-primary)]">
+              <option value="smart">Smart Hybrid (Digital + Auto OCR Scans)</option>
+              <option value="force">Force RapidOCR Table Reconstruction</option>
+            </select>
+          </div>
+          <div>
+            <label for="pdf-excel-pages" class="block text-xs font-medium text-[var(--ink-secondary)] mb-1">Page range (optional)</label>
+            <input id="pdf-excel-pages" type="text" placeholder="All if blank (e.g. 1-5)" class="w-full min-h-[42px] px-3 text-xs rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-hairline)] text-[var(--ink-primary)] font-mono" />
+          </div>
         </div>
 
         <!-- To Markdown Options -->
@@ -2381,6 +2400,7 @@
         previewUrl: file.type.startsWith('image/') ? URL.createObjectURL(file) : null,
         status: 'pending', // 'pending' | 'processing' | 'done' | 'error'
         text: '',
+        tableRows: [],
         errorMsg: '',
         lineCount: 0,
         confidence: 0,
@@ -2470,6 +2490,9 @@
                 outText = (r.data.text || '').trim();
               }
               item.text = outText;
+              item.tableRows = outText
+                ? outText.split('\n').map(ln => ln.trim()).filter(Boolean).map(ln => ln.split(/\t+|\s{2,}/))
+                : [];
               item.lineCount = outText ? outText.split('\n').length : 0;
               item.confidence = 0;
               item.rotation = 0;
@@ -2484,6 +2507,9 @@
               if (!res.ok || data.error) throw new Error(data.error || `OCR failed (${res.status})`);
 
               item.text = data.text || '';
+              item.tableRows = Array.isArray(data.table_rows) && data.table_rows.length
+                ? data.table_rows
+                : (item.text ? item.text.split('\n').map(ln => ln.trim()).filter(Boolean).map(ln => ln.split(/\t+|\s{2,}/)) : []);
               item.lineCount = data.line_count || 0;
               item.confidence = data.avg_confidence || 0;
               item.rotation = data.rotation_applied || 0;
@@ -2536,6 +2562,53 @@
           }
         }
       }
+    }
+
+    function sanitizeClientExcelCell(val) {
+      if (val == null) return '';
+      let s = String(val).replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g, '').trim();
+      if (s.length > 32000) s = s.slice(0, 32000);
+      if (s && ['=', '+', '-', '@'].includes(s[0]) && Number.isNaN(Number(s.replace(/,/g, '')))) {
+        s = "'" + s;
+      }
+      return s;
+    }
+
+    function exportRowsToXlsxDownload(sheetsData, filename) {
+      if (!window.XLSX) {
+        showToast('Excel library (SheetJS) is still loading, please retry.', 'warning');
+        return;
+      }
+      const wb = XLSX.utils.book_new();
+      const usedNames = new Set();
+      sheetsData.forEach((sh, idx) => {
+        let base = String(sh.name || `Sheet_${idx + 1}`).replace(/[\[\]:*?/\\']/g, '_').trim() || `Sheet_${idx + 1}`;
+        base = base.slice(0, 27);
+        let title = base;
+        let k = 2;
+        while (usedNames.has(title.toLowerCase())) {
+          title = `${base.slice(0, 24)}_${k++}`;
+        }
+        usedNames.add(title.toLowerCase());
+        const cleanRows = (sh.rows && sh.rows.length ? sh.rows : [['[No text or table detected]']]).map(r =>
+          (Array.isArray(r) ? r : [r]).map(sanitizeClientExcelCell)
+        );
+        const ws = XLSX.utils.aoa_to_sheet(cleanRows);
+        const colWidths = [];
+        cleanRows.slice(0, 200).forEach(r => {
+          r.forEach((cellVal, ci) => {
+            const len = String(cellVal || '').length;
+            colWidths[ci] = Math.min(48, Math.max(colWidths[ci] || 10, len + 3));
+          });
+        });
+        ws['!cols'] = colWidths.map(w => ({ wch: w }));
+        XLSX.utils.book_append_sheet(wb, ws, title);
+      });
+      const outBuf = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
+      triggerBlobDownload(
+        new Blob([outBuf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }),
+        filename
+      );
     }
 
     function getCombinedOcrText() {
@@ -2684,7 +2757,7 @@
       // Convert PDF
       'to-word': { title: 'PDF to Word', desc: 'Convert PDF files into editable Microsoft Word (.docx) documents locally.', accept: '.pdf', multiple: false, btn: 'Convert to Word (.docx)', cat: 'convert', icon: 'file-type', tone: 'accent', kw: 'docx doc ubah' },
       'to-pptx': { title: 'PDF to PowerPoint', desc: 'Turn each PDF page into crisp PowerPoint (.pptx) presentation slides.', accept: '.pdf', multiple: false, btn: 'Convert to PowerPoint (.pptx)', cat: 'convert', icon: 'presentation', tone: 'gold', kw: 'ppt slide presentasi' },
-      'to-excel': { title: 'PDF to Excel', desc: 'Extract PDF tables and structured rows directly into Excel (.xlsx) spreadsheets.', accept: '.pdf', multiple: false, btn: 'Convert to Excel (.xlsx)', cat: 'convert', icon: 'table', tone: 'accent', kw: 'xlsx spreadsheet tabel' },
+      'to-excel': { title: 'PDF to Excel', desc: 'Extract tables from digital PDFs, scanned PDFs, or receipt/table photos into Excel (.xlsx) spreadsheets.', accept: '.pdf,.jpg,.jpeg,.png,.webp,.bmp', multiple: false, btn: 'Convert to Excel (.xlsx)', cat: 'convert', icon: 'table', tone: 'accent', kw: 'xlsx spreadsheet tabel struk receipt scanocr' },
       'to-images': { title: 'PDF to JPG / PNG', desc: 'Render every PDF page as high-resolution JPG or PNG images in a .ZIP archive.', accept: '.pdf', multiple: false, btn: 'Render Images (.ZIP)', cat: 'convert', icon: 'images', tone: 'gold', kw: 'gambar foto jpeg png' },
       'to-markdown': { title: 'PDF to Markdown', desc: 'Convert PDF documents into clean Markdown (.md) via Microsoft MarkItDown + RapidOCR.', accept: '.pdf', multiple: false, btn: 'Convert to .MD', cat: 'convert', icon: 'file-code-2', tone: 'accent', kw: 'md llm catatan' },
       'word-to-pdf': { title: 'Word to PDF', desc: 'Convert .doc and .docx documents to PDF using native local Office / LibreOffice.', accept: '.doc,.docx', multiple: false, btn: 'Convert Word to PDF', cat: 'convert', icon: 'file-text', tone: 'accent', kw: 'docx doc' },
@@ -3393,6 +3466,26 @@
       const info = await ensureFilePreviewData(firstFile, pdfPreviewPageLimit);
       if (seq !== pdfPreviewRenderSeq) return;
 
+      if (info.kind === 'image') {
+        metaEl.textContent = `Scanned Image / Receipt • ${info.w || 0}×${info.h || 0}px`;
+        if (activePdfTool === 'to-excel') {
+          hintEl.textContent = 'Output preview: Scanned table / receipt photo → Excel (.xlsx) via RapidOCR 2D table reconstruction';
+          hintEl.classList.remove('hidden');
+        }
+        grid.className = 'grid grid-cols-1 gap-3';
+        grid.innerHTML = `
+          <div class="rounded-2xl bg-[var(--bg-elevated)] border border-[var(--border-hairline)] p-4 flex flex-col items-center gap-3">
+            <img src="${info.url}" alt="${escapeHtml(firstFile.name)}" draggable="false" class="max-h-[480px] object-contain rounded-xl bg-white border border-black/10 cursor-zoom-in" data-zoom="1" />
+            <div class="w-full flex items-center justify-between text-xs font-mono px-1">
+              <span class="text-[var(--ink-primary)] truncate">${escapeHtml(firstFile.name)} (${formatBytes(firstFile.size)})</span>
+              <button type="button" data-zoom-btn="1" class="px-2.5 py-1 rounded-lg bg-[var(--bg-panel)] border border-[var(--border-hairline)] hover:border-[var(--accent)] text-[var(--accent)] font-sans font-semibold">Zoom</button>
+            </div>
+          </div>`;
+        grid.querySelector('[data-zoom="1"]').addEventListener('click', () => openPreviewLightbox({ title: firstFile.name, src: info.url }));
+        grid.querySelector('[data-zoom-btn="1"]').addEventListener('click', () => openPreviewLightbox({ title: firstFile.name, src: info.url }));
+        return;
+      }
+
       if (info.kind === 'html') {
         const orient = document.getElementById('pdf-html-orientation')?.value || 'portrait';
         const pageSize = document.getElementById('pdf-html-size')?.value || 'a4';
@@ -3439,7 +3532,7 @@
         ? parsePageOrderClient(document.getElementById('pdf-split-pages')?.value || '', total)
         : [];
       const splitMode = document.getElementById('pdf-split-mode')?.value || 'extract';
-      const rangeInputMap = { 'to-images': 'pdf-img-pages', 'to-word': 'pdf-word-pages', 'to-pptx': 'pdf-pptx-pages' };
+      const rangeInputMap = { 'to-images': 'pdf-img-pages', 'to-word': 'pdf-word-pages', 'to-pptx': 'pdf-pptx-pages', 'to-excel': 'pdf-excel-pages' };
       const highlightRange = rangeInputMap[activePdfTool]
         ? parsePageRangeClient(document.getElementById(rangeInputMap[activePdfTool])?.value || '', total)
         : new Set();
@@ -3516,7 +3609,7 @@
       if (activePdfTool === 'split' && splitOrderList.length > 0) {
         displayPages = splitOrderList.slice(0, 24).map(getPageObj).filter(Boolean);
         showingTargetedSubset = true;
-      } else if (['rotate', 'crop', 'to-images', 'to-word', 'to-pptx'].includes(activePdfTool) && desiredTargetList.length > 0) {
+      } else if (['rotate', 'crop', 'to-images', 'to-word', 'to-pptx', 'to-excel'].includes(activePdfTool) && desiredTargetList.length > 0) {
         displayPages = desiredTargetList.slice(0, 24).map(getPageObj).filter(Boolean);
         showingTargetedSubset = true;
       } else if (activePdfTool === 'remove-pages' && rmPages.size > 0) {
@@ -3610,7 +3703,9 @@
         hintEl.classList.remove('hidden');
       } else if (activePdfTool === 'to-excel') {
         const sheetMode = document.getElementById('pdf-excel-sheet-mode')?.value || 'per_page';
-        hintEl.textContent = `Output preview: Extracting tables across ${total} page(s) → Excel (${sheetMode === 'single' ? '1 merged sheet' : '1 sheet per page'})`;
+        const exOcrMode = document.getElementById('pdf-excel-ocr-mode')?.value || 'smart';
+        const cnt = highlightRange.size > 0 ? highlightRange.size : total;
+        hintEl.textContent = `Output preview: Extracting tables across ${cnt} page(s) → Excel (${sheetMode === 'single' ? '1 merged sheet' : '1 sheet per page'} • ${exOcrMode === 'force' ? 'Force RapidOCR Table' : 'Smart Hybrid + RapidOCR'})`;
         hintEl.classList.remove('hidden');
       } else if (activePdfTool === 'to-markdown') {
         const fm = document.getElementById('pdf-md-frontmatter')?.checked;
@@ -3983,7 +4078,7 @@
       const PDFLib = window.PDFLib;
       if (!PDFLib) throw new Error('PDF-Lib is still loading, please retry.');
       const { PDFDocument, degrees, rgb, StandardFonts } = PDFLib;
-      const clientSupported = ['merge', 'split', 'remove-pages', 'rotate', 'organize', 'from-images', 'to-images', 'to-markdown', 'watermark', 'page-numbers'];
+      const clientSupported = ['merge', 'split', 'remove-pages', 'rotate', 'organize', 'from-images', 'to-images', 'to-markdown', 'to-excel', 'watermark', 'page-numbers'];
       if (!clientSupported.includes(toolId)) {
         const meta = PDF_TOOLS_META[toolId] || { title: toolId };
         showOnlineLimitModal(`${meta.title} requires the local Python/Office engine (LibreOffice, Ghostscript, RapidOCR, or pikepdf). Download the offline version to run all 29 PDF tools locally.`);
@@ -4090,6 +4185,47 @@
           parts.push(`## Page ${p}\n\n${tc.items.map(it => it.str).join(' ')}\n`);
         }
         return downloadBlob(new Blob([parts.join('\n')], { type: 'text/markdown;charset=utf-8' }), `${stem}.md`);
+      }
+
+      if (toolId === 'to-excel') {
+        if (!window.XLSX) throw new Error('Excel library (SheetJS) is still loading, please retry.');
+        const sheetMode = document.getElementById('pdf-excel-sheet-mode')?.value || 'per_page';
+        const sheets = [];
+        const mergedRows = [];
+        if (f.name.toLowerCase().endsWith('.pdf')) {
+          const pdf = await pdfjsLib.getDocument({ data: srcBytes }).promise;
+          const picked = parsePageRangeClient(document.getElementById('pdf-excel-pages')?.value || '', pdf.numPages);
+          const pageNums = picked.size ? Array.from(picked).sort((a, b) => a - b) : Array.from({ length: pdf.numPages }, (_, i) => i + 1);
+          for (const pNum of pageNums) {
+            const pg = await pdf.getPage(pNum);
+            const tc = await pg.getTextContent();
+            const rowMap = new Map();
+            tc.items.forEach(it => {
+              const s = (it.str || '').trim();
+              if (!s) return;
+              const x = Math.round(it.transform?.[4] || 0);
+              const y = Math.round((it.transform?.[5] || 0) / 6) * 6;
+              if (!rowMap.has(y)) rowMap.set(y, []);
+              rowMap.get(y).push({ x, s });
+            });
+            const pRows = Array.from(rowMap.entries())
+              .sort((a, b) => b[0] - a[0])
+              .map(([, cells]) => cells.sort((a, b) => a.x - b.x).map(c => c.s));
+            if (sheetMode === 'single') {
+              if (mergedRows.length) mergedRows.push([]);
+              mergedRows.push([`--- Page ${pNum} ---`], ...(pRows.length ? pRows : [['[No digital text on page — use Offline App for RapidOCR]']]));
+            } else {
+              sheets.push({ name: `Page_${pNum}`, rows: pRows });
+            }
+          }
+        } else if (window.Tesseract) {
+          const r = await Tesseract.recognize(f, settings.ocrLang || 'eng+ind');
+          const rows = (r.data.text || '').split('\n').map(l => l.trim()).filter(Boolean).map(l => l.split(/\t+|\s{2,}/));
+          sheets.push({ name: stem, rows });
+        }
+        const finalSheets = sheetMode === 'single' && mergedRows.length ? [{ name: 'Extracted_Tables', rows: mergedRows }] : sheets;
+        exportRowsToXlsxDownload(finalSheets.length ? finalSheets : [{ name: stem, rows: [['[No table detected]']] }], `${stem}.xlsx`);
+        return { blob: new Blob(['xlsx']), filename: `${stem}.xlsx` };
       }
 
       const doc = await PDFDocument.load(srcBytes, { ignoreEncryption: true });
@@ -4372,6 +4508,8 @@
           fd.append('pages', document.getElementById('pdf-pptx-pages').value);
         } else if (activePdfTool === 'to-excel') {
           fd.append('sheet_mode', document.getElementById('pdf-excel-sheet-mode').value);
+          fd.append('ocr_mode', document.getElementById('pdf-excel-ocr-mode')?.value || 'smart');
+          fd.append('pages', document.getElementById('pdf-excel-pages')?.value || '');
         } else if (activePdfTool === 'to-markdown') {
           fd.append('enable_frontmatter', String(document.getElementById('pdf-md-frontmatter').checked));
           fd.append('enable_ocr', String(document.getElementById('pdf-md-ocr').checked));
@@ -5102,6 +5240,40 @@
         if (ocrFileInput) ocrFileInput.value = '';
         updateOcrUI();
         showToast('Started new OCR session', 'info');
+      });
+      document.getElementById('ocr-export-xlsx-btn')?.addEventListener('click', () => {
+        const done = ocrQueue.filter(i => i.status === 'done');
+        if (!done.length) { showToast('No completed OCR files to export', 'warning'); return; }
+        const sheets = done.map((it, idx) => ({
+          name: it.file.name.replace(/\.[^/.]+$/, '') || `Item_${idx + 1}`,
+          rows: it.tableRows && it.tableRows.length
+            ? it.tableRows
+            : (it.text ? it.text.split('\n').map(l => l.trim()).filter(Boolean).map(l => l.split(/\t+|\s{2,}/)) : [])
+        }));
+        exportRowsToXlsxDownload(sheets, `local-folio_ocr_tables_${Date.now()}.xlsx`);
+        showToast(`Exported ${done.length} OCR table sheet(s) as .XLSX`, 'success');
+      });
+      document.getElementById('ocr-download-xlsx-btn')?.addEventListener('click', () => {
+        const done = ocrQueue.filter(i => i.status === 'done');
+        if (!done.length) { showToast('Run OCR on an image or PDF first', 'warning'); return; }
+        if (ocrViewMode === 'combined' && done.length > 1) {
+          const sheets = done.map((it, idx) => ({
+            name: it.file.name.replace(/\.[^/.]+$/, '') || `Item_${idx + 1}`,
+            rows: it.tableRows && it.tableRows.length
+              ? it.tableRows
+              : (it.text ? it.text.split('\n').map(l => l.trim()).filter(Boolean).map(l => l.split(/\t+|\s{2,}/)) : [])
+          }));
+          exportRowsToXlsxDownload(sheets, `local-folio_ocr_combined_${Date.now()}.xlsx`);
+          showToast(`Exported ${done.length} OCR sheet(s) as .XLSX`, 'success');
+          return;
+        }
+        const activeItem = ocrQueue.find(i => i.id === activeOcrId && i.status === 'done') || done[0];
+        const stem = (activeItem.file.name || 'ocr_table').replace(/\.[^/.]+$/, '');
+        const rows = activeItem.tableRows && activeItem.tableRows.length
+          ? activeItem.tableRows
+          : (activeItem.text ? activeItem.text.split('\n').map(l => l.trim()).filter(Boolean).map(l => l.split(/\t+|\s{2,}/)) : []);
+        exportRowsToXlsxDownload([{ name: stem, rows }], `${stem}.xlsx`);
+        showToast(`Exported ${stem}.xlsx`, 'success');
       });
       document.getElementById('ocr-export-zip-btn').addEventListener('click', async () => {
         const done = ocrQueue.filter(i => i.status === 'done');

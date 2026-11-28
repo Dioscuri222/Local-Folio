@@ -271,10 +271,10 @@ def _downscale_for_ocr(img: Image.Image, max_side: int = 2000) -> Image.Image:
 
 
 def _is_nearly_blank(img: Image.Image) -> bool:
-    """Quickly detect blank/solid pages so RapidOCR does not waste extra passes."""
-    small = img.convert("L").resize((64, 64))
+    """Quickly detect truly blank/solid pages without missing sparse text or small receipts."""
+    small = img.convert("L").resize((200, 200), Image.Resampling.NEAREST)
     arr = np.array(small, dtype=np.float32)
-    return float(arr.std()) < 4.0
+    return float(arr.std()) < 0.8 and float(arr.max() - arr.min()) < 18.0
 
 
 def _call_ocr_engine(engine, arr: np.ndarray) -> List[Tuple]:
@@ -291,17 +291,86 @@ def _call_ocr_engine(engine, arr: np.ndarray) -> List[Tuple]:
     return []
 
 
-def run_rapidocr_on_image(
+def _boxes_to_table_rows(result: List[Tuple]) -> List[List[str]]:
+    """Reconstruct 2D table rows & columns from RapidOCR bounding boxes ([x, y] clustering)."""
+    if not result:
+        return []
+    items = []
+    heights = []
+    for box, text, _ in result:
+        clean = (text or "").strip()
+        if not clean or not box:
+            continue
+        xs = [float(pt[0]) for pt in box]
+        ys = [float(pt[1]) for pt in box]
+        x0, x1 = min(xs), max(xs)
+        y0, y1 = min(ys), max(ys)
+        h = max(4.0, y1 - y0)
+        heights.append(h)
+        items.append({"x0": x0, "x1": x1, "cy": (y0 + y1) / 2.0, "h": h, "text": clean})
+    if not items:
+        return []
+
+    heights.sort()
+    med_h = heights[len(heights) // 2]
+    y_tol = max(8.0, med_h * 0.58)
+
+    items.sort(key=lambda it: (it["cy"], it["x0"]))
+    raw_rows: List[List[dict]] = []
+    row_cys: List[float] = []
+    for it in items:
+        if raw_rows and abs(it["cy"] - row_cys[-1]) <= y_tol:
+            raw_rows[-1].append(it)
+            row_cys[-1] = sum(c["cy"] for c in raw_rows[-1]) / len(raw_rows[-1])
+        else:
+            raw_rows.append([it])
+            row_cys.append(it["cy"])
+
+    for r in raw_rows:
+        r.sort(key=lambda it: it["x0"])
+
+    # Discover X-column anchors from rows that contain 2+ distinct boxes
+    multi_x0s = sorted(it["x0"] for r in raw_rows if len(r) >= 2 for it in r)
+    col_anchors: List[float] = []
+    x_tol = max(26.0, med_h * 1.75)
+    for x in multi_x0s:
+        if col_anchors and abs(x - col_anchors[-1]) <= x_tol:
+            col_anchors[-1] = (col_anchors[-1] + x) / 2.0
+        elif len(col_anchors) < 16:
+            col_anchors.append(x)
+
+    table: List[List[str]] = []
+    import re as _re
+
+    for r in raw_rows:
+        if len(r) == 1:
+            parts = [p.strip() for p in _re.split(r"\t+|\s{2,}", r[0]["text"]) if p.strip()]
+            table.append(parts if parts else [r[0]["text"]])
+            continue
+        if len(col_anchors) >= 2:
+            slots = [""] * len(col_anchors)
+            for it in r:
+                best_c = min(range(len(col_anchors)), key=lambda ci: abs(it["x0"] - col_anchors[ci]))
+                slots[best_c] = f"{slots[best_c]} {it['text']}".strip() if slots[best_c] else it["text"]
+            while len(slots) > 1 and not slots[-1]:
+                slots.pop()
+            table.append(slots)
+        else:
+            table.append([it["text"] for it in r])
+    return table
+
+
+def _run_rapidocr_boxes(
     img: Image.Image,
     rotate_mode: str = "auto",
-) -> Tuple[str, int, float, int]:
-    """Run RapidOCR on a PIL Image with smart auto-orientation for rotated phone photos."""
+) -> Tuple[List[Tuple], List[str], int, float]:
+    """Run RapidOCR and return (best_raw_boxes, best_lines, applied_deg, avg_conf)."""
     engine = get_ocr_engine()
     base_img = ImageOps.exif_transpose(img).convert("RGB")
     base_img = _downscale_for_ocr(base_img)
 
     if _is_nearly_blank(base_img):
-        return "", 0, 0.0, 0
+        return [], [], 0, 0.0
 
     if rotate_mode in {"0", "90", "180", "270"}:
         deg = int(rotate_mode)
@@ -309,15 +378,14 @@ def run_rapidocr_on_image(
         with _ocr_infer_lock:
             res = _call_ocr_engine(engine, np.array(rotated))
         _, lines, avg_conf = _score_ocr_result(res)
-        return "\n".join(lines), deg, avg_conf, len(lines)
+        return res, lines, deg, avg_conf
 
-    # Auto mode: test 0 deg first; only retry rotated orientations if boxes are vertical or very weak
     with _ocr_infer_lock:
         res0 = _call_ocr_engine(engine, np.array(base_img))
+    best_res = res0
     best_score, best_lines, best_conf = _score_ocr_result(res0)
     best_deg = 0
 
-    # Check if many boxes in 0-deg result are taller than wide (vertical text -> rotated photo)
     vertical_boxes = 0
     total_boxes = len(res0) if res0 else 0
     if res0:
@@ -340,9 +408,27 @@ def run_rapidocr_on_image(
                 res = _call_ocr_engine(engine, np.array(rotated))
             score, lines, conf = _score_ocr_result(res)
             if score > best_score * 1.08:
-                best_score, best_lines, best_conf, best_deg = score, lines, conf, deg
+                best_res, best_score, best_lines, best_conf, best_deg = res, score, lines, conf, deg
 
+    return best_res, best_lines, best_deg, best_conf
+
+
+def run_rapidocr_on_image(
+    img: Image.Image,
+    rotate_mode: str = "auto",
+) -> Tuple[str, int, float, int]:
+    """Run RapidOCR on a PIL Image with smart auto-orientation for rotated phone photos."""
+    _, best_lines, best_deg, best_conf = _run_rapidocr_boxes(img, rotate_mode=rotate_mode)
     return "\n".join(best_lines), best_deg, best_conf, len(best_lines)
+
+
+def run_rapidocr_table_rows(
+    img: Image.Image,
+    rotate_mode: str = "auto",
+) -> Tuple[List[List[str]], int, float]:
+    """Run RapidOCR and reconstruct structured 2D table rows & columns from spatial boxes."""
+    best_res, _, best_deg, best_conf = _run_rapidocr_boxes(img, rotate_mode=rotate_mode)
+    return _boxes_to_table_rows(best_res), best_deg, best_conf
 
 
 def render_pdf_pages_pil(pdf_bytes: bytes, scale: float = 1.5) -> List[Image.Image]:
@@ -629,9 +715,12 @@ async def ocr_extract(
     raw_bytes = await file.read()
 
     def _run():
+        if not raw_bytes:
+            raise ValueError(f"Uploaded file '{filename}' is empty (0 bytes).")
         if ext == ".pdf":
             pdf_rotate = "0" if rotate == "auto" else rotate
             parts: List[str] = []
+            all_table_rows: List[List[str]] = []
             total_lines = 0
             confs: List[float] = []
             applied_deg = 0
@@ -640,9 +729,14 @@ async def ocr_extract(
             for page_num, total, page_img in iter_pdf_pages_pil(raw_bytes, scale=1.5):
                 total_pages = total
                 _job_update(job_id, page_num - 1, total, f"OCR page {page_num} of {total} ({filename})")
-                txt, deg, conf, count = run_rapidocr_on_image(page_img, rotate_mode=pdf_rotate)
+                res_boxes, lines, deg, conf = _run_rapidocr_boxes(page_img, rotate_mode=pdf_rotate)
+                txt = "\n".join(lines)
+                p_rows = _boxes_to_table_rows(res_boxes)
+                if total > 1:
+                    all_table_rows.append([f"--- Page {page_num} ---"])
+                all_table_rows.extend(p_rows)
                 applied_deg = deg
-                total_lines += count
+                total_lines += len(lines)
                 if conf > 0:
                     confs.append(conf)
                 parts.append(f"--- Page {page_num} ---\n{txt}" if total > 1 else txt)
@@ -653,6 +747,7 @@ async def ocr_extract(
             return {
                 "filename": filename,
                 "text": full_text,
+                "table_rows": all_table_rows,
                 "rotation_applied": applied_deg,
                 "line_count": total_lines,
                 "page_count": total_pages,
@@ -661,12 +756,13 @@ async def ocr_extract(
             }
 
         img = Image.open(io.BytesIO(raw_bytes))
-        text, deg, conf, count = run_rapidocr_on_image(img, rotate_mode=rotate)
+        res_boxes, lines, deg, conf = _run_rapidocr_boxes(img, rotate_mode=rotate)
         return {
             "filename": filename,
-            "text": text,
+            "text": "\n".join(lines),
+            "table_rows": _boxes_to_table_rows(res_boxes),
             "rotation_applied": deg,
-            "line_count": count,
+            "line_count": len(lines),
             "page_count": 1,
             "avg_confidence": round(conf * 100, 1),
             "engine": "RapidOCR (PaddleOCR ONNX)",
@@ -1327,6 +1423,7 @@ app.include_router(
         parse_page_ranges=parse_page_ranges,
         iter_pdf_pages_pil=iter_pdf_pages_pil,
         run_rapidocr_on_image=run_rapidocr_on_image,
+        run_rapidocr_table_rows=run_rapidocr_table_rows,
     )
 )
 

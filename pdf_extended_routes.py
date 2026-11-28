@@ -261,6 +261,7 @@ def build_extended_pdf_router(
     parse_page_ranges: Callable,
     iter_pdf_pages_pil: Callable,
     run_rapidocr_on_image: Callable,
+    run_rapidocr_table_rows: Optional[Callable] = None,
 ) -> APIRouter:
     router = APIRouter()
 
@@ -959,64 +960,215 @@ def build_extended_pdf_router(
             job_finish(job_id, "error", str(exc))
             raise HTTPException(status_code=400 if isinstance(exc, ValueError) else 500, detail=str(exc))
 
-    # ── 11. PDF to Excel (.xlsx) ──────────────────────────────────────────────
+    # ── 11. PDF / Scanned Table / Receipt Image to Excel (.xlsx) ──────────────
+    import re as _re
+
+    _ILLEGAL_XLSX_RE = _re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f]")
+    _SHEET_FORBIDDEN_RE = _re.compile(r"[\[\]:*?/\\']")
+
+    def _sanitize_excel_cell(val) -> str:
+        if val is None:
+            return ""
+        s = _ILLEGAL_XLSX_RE.sub("", str(val)).strip()
+        if len(s) > 32000:
+            s = s[:32000]
+        # Neutralize Excel formula injection (=CMD, @SUM, +cmd) while keeping normal numbers
+        if s and s[0] in ("=", "+", "-", "@"):
+            try:
+                float(s.replace(",", ""))
+            except ValueError:
+                s = "'" + s
+        return s
+
+    def _sanitize_sheet_title(raw_title: str, used_titles: set) -> str:
+        clean = _SHEET_FORBIDDEN_RE.sub("_", (raw_title or "Sheet")).strip(" _") or "Sheet"
+        base = clean[:27]
+        candidate = base
+        k = 2
+        while candidate.lower() in used_titles:
+            candidate = f"{base[:24]}_{k}"
+            k += 1
+        used_titles.add(candidate.lower())
+        return candidate
+
+    def _autofit_worksheet(ws) -> None:
+        from openpyxl.utils import get_column_letter
+
+        for col_idx, col_cells in enumerate(ws.columns, start=1):
+            max_len = 0
+            for c in col_cells[:200]:
+                v = str(c.value or "")
+                if len(v) > max_len:
+                    max_len = len(v)
+            ws.column_dimensions[get_column_letter(col_idx)].width = min(48, max(10, max_len + 3))
+
     @router.post("/api/pdf/to-excel")
     async def pdf_to_excel(
         file: UploadFile = File(...),
         sheet_mode: str = Form("per_page"),  # "per_page" | "single"
+        ocr_mode: str = Form("smart"),       # "smart" (digital + auto OCR scan) | "force" (RapidOCR table on all)
+        pages: str = Form(""),
         job_id: Optional[str] = Form(None),
     ):
         raw = await file.read()
-        stem = Path(file.filename or "document").stem
+        orig_name = file.filename or "document.pdf"
+        stem = Path(orig_name).stem or "document"
+        ext = Path(orig_name).suffix.lower()
+        if not raw:
+            raise HTTPException(status_code=400, detail=f"Uploaded file '{orig_name}' is empty (0 bytes).")
+
+        def _extract_ocr_rows_from_pil(pil_img: Image.Image, rot: str = "0") -> List[List[str]]:
+            if run_rapidocr_table_rows is not None:
+                rows, _, _ = run_rapidocr_table_rows(pil_img, rotate_mode=rot)
+                return rows
+            txt, _, _, _ = run_rapidocr_on_image(pil_img, rotate_mode=rot)
+            return [[ln] for ln in txt.splitlines() if ln.strip()]
 
         def _run():
             wb = Workbook()
             ws_default = wb.active
             used_default = False
+            used_titles: set = set()
+            ocr_pages_count = 0
+            digital_pages_count = 0
+
+            # Case A: Direct receipt / table image (.jpg, .png, .webp, .bmp)
+            if ext in {".jpg", ".jpeg", ".png", ".webp", ".bmp", ".gif"}:
+                job_init(job_id, total=1, detail=f"Running RapidOCR table extraction on {orig_name}...")
+                try:
+                    pil_img = Image.open(io.BytesIO(raw))
+                except Exception as img_exc:
+                    raise ValueError(f"Invalid or corrupted image file '{orig_name}': {img_exc}")
+                ws_default.title = _sanitize_sheet_title(stem, used_titles)
+                rows = _extract_ocr_rows_from_pil(pil_img, rot="auto")
+                if rows:
+                    for r in rows:
+                        ws_default.append([_sanitize_excel_cell(c) for c in r])
+                else:
+                    ws_default.append(["[No table or text detected in image]"])
+                _autofit_worksheet(ws_default)
+                out = io.BytesIO()
+                wb.save(out)
+                job_finish(job_id, "done", f"Extracted table from {orig_name} to Excel")
+                return out.getvalue(), 1, 1, 0
+
+            # Case B: PDF document (Digital vector tables + Smart Hybrid RapidOCR fallback for scanned pages)
             if sheet_mode == "single":
-                ws_default.title = "Extracted_Tables"
+                ws_default.title = _sanitize_sheet_title("Extracted_Tables", used_titles)
                 used_default = True
+
             with pdfplumber.open(io.BytesIO(raw)) as pdf:
-                total = len(pdf.pages)
-                job_init(job_id, total=total, detail=f"Extracting tables from {total} pages...")
-                for idx, page in enumerate(pdf.pages, start=1):
-                    job_update(job_id, idx - 1, total, f"Scanning page {idx} of {total} for tables...")
-                    tables = page.extract_tables() or []
-                    if sheet_mode == "single":
-                        ws = ws_default
-                        if idx > 1:
-                            ws.append([])
-                        ws.append([f"--- Page {idx} ---"])
-                    else:
-                        ws = ws_default if not used_default else wb.create_sheet(title=f"Page_{idx}")
-                        if not used_default:
-                            ws.title = f"Page_{idx}"
-                            used_default = True
-                    if tables:
-                        for t_idx, table in enumerate(tables):
-                            if t_idx > 0:
+                total_doc = len(pdf.pages)
+                if total_doc == 0:
+                    raise ValueError("PDF has 0 pages.")
+                indices = parse_page_ranges(pages, total_doc) if pages.strip() else list(range(total_doc))
+                if not indices:
+                    raise ValueError(f"No valid pages in range (PDF has {total_doc} pages).")
+
+                count = len(indices)
+                job_init(job_id, total=count, detail=f"Extracting tables from {count} page(s)...")
+                pdfium_doc = None
+                try:
+                    for step_i, p_idx in enumerate(indices, start=1):
+                        job_check_cancel(job_id)
+                        page_num = p_idx + 1
+                        page = pdf.pages[p_idx]
+                        job_update(job_id, step_i - 1, count, f"Scanning page {page_num} ({step_i}/{count})...")
+
+                        if sheet_mode == "single":
+                            ws = ws_default
+                            if step_i > 1:
                                 ws.append([])
-                            for row in table:
-                                ws.append([cell if cell is not None else "" for cell in row])
-                    else:
-                        txt = (page.extract_text() or "").splitlines()
-                        for line in txt:
-                            ws.append([line])
-                    job_update(job_id, idx, total, f"Extracted page {idx} of {total}")
+                            ws.append([f"--- Page {page_num} ---"])
+                        else:
+                            s_title = _sanitize_sheet_title(f"Page_{page_num}", used_titles)
+                            if not used_default:
+                                ws = ws_default
+                                ws.title = s_title
+                                used_default = True
+                            else:
+                                ws = wb.create_sheet(title=s_title)
+
+                        tables = [] if ocr_mode == "force" else (page.extract_tables() or [])
+                        digital_txt = "" if ocr_mode == "force" else (page.extract_text() or "").strip()
+
+                        if tables:
+                            digital_pages_count += 1
+                            for t_idx, table in enumerate(tables):
+                                if t_idx > 0:
+                                    ws.append([])
+                                for row in table:
+                                    ws.append([_sanitize_excel_cell(cell) for cell in row])
+                        elif len(digital_txt) >= 20:
+                            digital_pages_count += 1
+                            words = page.extract_words() or []
+                            if words:
+                                # Group digital words into rows by top/cy and split columns when horizontal gap > 14pt
+                                words.sort(key=lambda w: (round(float(w["top"]) / 4.0) * 4.0, float(w["x0"])))
+                                cur_rows: List[List[dict]] = []
+                                for w in words:
+                                    cy = (float(w["top"]) + float(w["bottom"])) / 2.0
+                                    if cur_rows and abs(cy - cur_rows[-1][0]["_cy"]) <= max(5.0, (float(w["bottom"]) - float(w["top"])) * 0.55):
+                                        cur_rows[-1].append({**w, "_cy": cy})
+                                    else:
+                                        cur_rows.append([{**w, "_cy": cy}])
+                                for r_words in cur_rows:
+                                    r_words.sort(key=lambda w: float(w["x0"]))
+                                    cols: List[str] = [r_words[0]["text"]]
+                                    for prev_w, curr_w in zip(r_words, r_words[1:]):
+                                        gap = float(curr_w["x0"]) - float(prev_w["x1"])
+                                        if gap > 8.5:
+                                            cols.append(curr_w["text"])
+                                        else:
+                                            cols[-1] = f"{cols[-1]} {curr_w['text']}"
+                                    ws.append([_sanitize_excel_cell(c) for c in cols])
+                            else:
+                                for line in digital_txt.splitlines():
+                                    cols = [c for c in _re.split(r"\t+|\s{2,}", line.strip()) if c]
+                                    ws.append([_sanitize_excel_cell(c) for c in (cols or [line])])
+                        else:
+                            # Scanned PDF page or Force OCR -> Render & reconstruct 2D table with RapidOCR
+                            job_update(job_id, step_i - 1, count, f"Page {page_num} — Running RapidOCR table extraction...")
+                            if pdfium_doc is None:
+                                import pypdfium2 as pdfium
+
+                                pdfium_doc = pdfium.PdfDocument(raw)
+                            p_bm = pdfium_doc[p_idx]
+                            try:
+                                pil_page = p_bm.render(scale=1.5).to_pil()
+                            finally:
+                                p_bm.close()
+                            ocr_rows = _extract_ocr_rows_from_pil(pil_page, rot="0")
+                            ocr_pages_count += 1
+                            if ocr_rows:
+                                for r in ocr_rows:
+                                    ws.append([_sanitize_excel_cell(c) for c in r])
+                            else:
+                                ws.append(["[No text or table detected on this page]"])
+
+                        job_update(job_id, step_i, count, f"Extracted page {page_num} ({step_i}/{count})")
+                finally:
+                    if pdfium_doc is not None:
+                        pdfium_doc.close()
+
+            for sheet in wb.worksheets:
+                _autofit_worksheet(sheet)
 
             out = io.BytesIO()
             wb.save(out)
-            job_finish(job_id, "done", f"Exported {total} pages to Excel")
-            return out.getvalue(), total
+            job_finish(job_id, "done", f"Exported {count} page(s) to Excel ({digital_pages_count} digital, {ocr_pages_count} OCR)")
+            return out.getvalue(), count, ocr_pages_count, digital_pages_count
 
         try:
-            data, total = await asyncio.to_thread(_run)
+            data, total, ocr_p, dig_p = await asyncio.to_thread(_run)
             return StreamingResponse(
                 io.BytesIO(data),
                 media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                 headers={
                     "Content-Disposition": f'attachment; filename="{stem}.xlsx"',
                     "X-Page-Count": str(total),
+                    "X-OCR-Pages": str(ocr_p),
+                    "X-Digital-Pages": str(dig_p),
                 },
             )
         except job_cancelled_exc as exc:
@@ -1024,7 +1176,7 @@ def build_extended_pdf_router(
             raise HTTPException(status_code=499, detail=str(exc))
         except Exception as exc:
             job_finish(job_id, "error", str(exc))
-            raise HTTPException(status_code=500, detail=str(exc))
+            raise HTTPException(status_code=400 if isinstance(exc, ValueError) else 500, detail=str(exc))
 
     # ── 12–14. Word / PowerPoint / Excel to PDF ───────────────────────────────
     # Small LRU cache of converted Office PDFs: the Live Preview conversion is reused
