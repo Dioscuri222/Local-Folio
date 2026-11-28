@@ -264,48 +264,32 @@
       transform: scale(1.01);
     }
 
-    /* #4 Border Trace — Glowing line traces the full search bar & active list item; words wipe in */
-    @property --trace-angle {
-      syntax: '<angle>';
-      initial-value: 0deg;
-      inherits: false;
-    }
-    @keyframes border-trace-spin {
-      to { --trace-angle: 360deg; }
-    }
+    /* Clean Full-Pill Search Bar & Active Item Border (No conic-gradient godray) */
     @keyframes search-word-wipe {
       from { clip-path: inset(0 92% 0 0); opacity: 0.35; }
       to { clip-path: inset(0 0 0 0); opacity: 1; }
     }
     .search-trace-bar {
-      border: 2px solid var(--border-strong);
+      border: 1.5px solid var(--border-strong);
       border-radius: 9999px;
       background-color: var(--bg-elevated);
-      transition: box-shadow 220ms var(--ease-smooth-out), transform 220ms var(--ease-smooth-out);
+      transition: border-color 180ms var(--ease-smooth-out), box-shadow 180ms var(--ease-smooth-out);
     }
     .search-trace-bar:focus-within,
     .search-trace-bar.is-tracing {
-      border-color: transparent;
-      background:
-        linear-gradient(var(--bg-elevated), var(--bg-elevated)) padding-box,
-        conic-gradient(from var(--trace-angle), var(--border-hairline) 0%, var(--accent) 38%, var(--gold) 68%, var(--accent) 92%, var(--border-hairline) 100%) border-box;
-      animation: border-trace-spin 2.4s linear infinite;
-      box-shadow: 0 0 0 3.5px var(--accent-soft), 0 8px 22px -6px rgba(124, 77, 43, 0.30);
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px var(--accent-soft);
     }
     .search-trace-item {
       border: 1.5px solid transparent;
-      transition: background-color 160ms ease, transform 160ms ease, box-shadow 160ms ease;
+      transition: background-color 150ms ease, border-color 150ms ease;
     }
     .search-trace-item[data-active="true"] {
-      border-color: transparent;
-      background:
-        linear-gradient(var(--accent-soft), var(--accent-soft)) padding-box,
-        conic-gradient(from var(--trace-angle), var(--border-hairline) 0%, var(--accent) 45%, var(--gold) 75%, var(--accent) 100%) border-box;
-      animation: border-trace-spin 2.8s linear infinite;
-      box-shadow: 0 2px 12px -3px rgba(124, 77, 43, 0.20);
+      border-color: var(--accent);
+      background-color: var(--accent-soft);
     }
     .search-wipe-in {
-      animation: search-word-wipe 240ms var(--ease-smooth-out) both;
+      animation: search-word-wipe 220ms var(--ease-smooth-out) both;
     }
 
     .cafe-aura {
