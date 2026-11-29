@@ -1332,20 +1332,15 @@ def build_extended_pdf_router(
                     in_html.write_text(html_str, encoding="utf-8")
                     source_arg = in_html.as_uri()
                 else:
-                    from urllib.parse import urlparse
+                    from local_folio_server import validate_public_http_url
 
-                    candidate = target_url if target_url.startswith(("http://", "https://")) else f"https://{target_url}"
-                    parsed = urlparse(candidate)
-                    if parsed.scheme not in ("http", "https") or not parsed.netloc or any(c.isspace() for c in candidate):
-                        raise ValueError("Enter a valid http:// or https:// URL.")
-                    source_arg = candidate
+                    source_arg = validate_public_http_url(target_url)
 
                 job_update(job_id, 1, 2, "Printing page to PDF...")
                 cmd = [
                     browser,
                     "--headless=new",
                     "--disable-gpu",
-                    "--no-sandbox",
                     "--no-pdf-header-footer",
                     f"--print-to-pdf={out_pdf}",
                     source_arg,
