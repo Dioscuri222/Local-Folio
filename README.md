@@ -4,8 +4,10 @@
 
 ## Download & Try Online
 
-- **One-Click Offline Download (Unlimited, GPU-Accelerated, Zero-Setup):**
-  **[Download `Local-Folio-Offline.zip` (Latest Release)](https://github.com/Dioscuri222/Local-Folio/releases/latest/download/Local-Folio-Offline.zip)** — Extract the `.zip` and double-click **`local-folio.bat`** on Windows (auto-downloads Portable Python 3.12 if Python is not installed, then installs dependencies on first run).
+- **Windows Portable `.exe` (No Installation Required — Recommended):**
+  **[Download `Local-Folio-Windows-x64.zip` (Latest Release)](https://github.com/Dioscuri222/Local-Folio/releases/latest/download/Local-Folio-Windows-x64.zip)** — Extract the `.zip` anywhere (no installer, no Python setup needed) and double-click **`Local-Folio.exe`**. Verify integrity with `SHA256SUMS.txt`.
+- **Lightweight Script Bundle (Auto-Downloads Portable Python 3.12):**
+  **[Download `Local-Folio-Offline.zip` (Latest Release)](https://github.com/Dioscuri222/Local-Folio/releases/latest/download/Local-Folio-Offline.zip)** — Extract the `.zip` and double-click **`local-folio.bat`** on Windows.
 - **All Releases:** [GitHub Releases](https://github.com/Dioscuri222/Local-Folio/releases)
 - **Try Online Demo (No Install):** [Hugging Face Static Space](https://huggingface.co/spaces/Dioscuri222/local-folio) *(limited to 5 files & <10 MB per file; browser-side tools only)*
 
