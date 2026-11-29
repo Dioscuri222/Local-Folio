@@ -535,7 +535,7 @@
         </div>
       </div>
       <div class="w-full bg-[var(--bg-elevated)] h-2 rounded-full overflow-hidden">
-        <div id="batch-progress-bar" class="bg-[var(--accent)] h-full w-0 transition-all duration-300 rounded-full"></div>
+        <div id="batch-progress-bar" class="bg-[var(--accent)] h-full w-full transition-transform duration-300 ease-out rounded-full" style="transform: translateX(-100%);"></div>
       </div>
     </section>
 
@@ -644,7 +644,7 @@
         </div>
       </div>
       <div class="w-full bg-[var(--bg-elevated)] h-2 rounded-full overflow-hidden">
-        <div id="ocr-batch-progress" class="bg-[var(--accent)] h-full w-0 transition-all duration-300 rounded-full"></div>
+        <div id="ocr-batch-progress" class="bg-[var(--accent)] h-full w-full transition-transform duration-300 ease-out rounded-full" style="transform: translateX(-100%);"></div>
       </div>
     </div>
 
@@ -741,7 +741,7 @@
     </div>
 
     <!-- State B: Focused Active Tool Workspace (Expands to 2-Col Live Preview Studio when files added) -->
-    <div id="pdf-workspace-view" class="hidden max-w-3xl mx-auto space-y-6 t-view-enter transition-all duration-200">
+    <div id="pdf-workspace-view" class="hidden max-w-3xl mx-auto space-y-6 t-view-enter">
       <div class="flex flex-wrap items-center justify-between gap-3">
         <button id="pdf-back-directory-btn" type="button" class="inline-flex items-center gap-2 min-h-[40px] px-3.5 text-xs font-semibold rounded-xl bg-[var(--bg-panel)] border border-[var(--border-hairline)] hover:border-[var(--accent)] text-[var(--ink-primary)] transition-colors">
           <i data-lucide="arrow-left" class="w-4 h-4 text-[var(--accent)]"></i>
@@ -1417,7 +1417,7 @@
             </div>
 
             <div class="w-full h-2.5 rounded-full bg-[var(--bg-panel)] border border-[var(--border-hairline)] overflow-hidden">
-              <div id="settings-progress-bar" class="h-full w-0 bg-[var(--accent)] rounded-full transition-all duration-300"></div>
+              <div id="settings-progress-bar" class="h-full w-full bg-[var(--accent)] rounded-full transition-transform duration-300 ease-out" style="transform: translateX(-100%);"></div>
             </div>
 
             <div class="flex items-center justify-between gap-2 text-[11px]">
@@ -1908,7 +1908,7 @@
       if (countsEl) countsEl.textContent = counts;
       const safePct = Math.max(0, Math.min(100, Math.round(pct)));
       if (pctEl) pctEl.textContent = indeterminate ? '...' : `${safePct}%`;
-      bar.style.width = indeterminate ? '100%' : `${safePct}%`;
+      bar.style.transform = `translateX(${(indeterminate ? 100 : safePct) - 100}%)`;
       bar.classList.toggle('progress-bar-running', Boolean(active));
 
       if (dot) {
@@ -1946,7 +1946,7 @@
       const borderColor = type === 'success' ? 'border-l-[var(--accent)]' : type === 'error' ? 'border-l-[var(--crimson)]' : 'border-l-[var(--gold)]';
       const iconColor = type === 'success' ? 'text-[var(--accent)]' : type === 'error' ? 'text-[var(--crimson)]' : 'text-[var(--gold)]';
       const iconName = type === 'success' ? 'check-circle-2' : type === 'error' ? 'alert-triangle' : type === 'warning' ? 'alert-circle' : 'info';
-      toast.className = `pointer-events-auto flex items-center gap-2.5 px-4 py-3 rounded-xl bg-[var(--bg-panel)] border border-[var(--border-strong)] border-l-4 ${borderColor} text-xs font-medium card-elevated transition-all duration-200 translate-y-2 opacity-0`;
+      toast.className = `pointer-events-auto flex items-center gap-2.5 px-4 py-3 rounded-xl bg-[var(--bg-panel)] border border-[var(--border-strong)] border-l-4 ${borderColor} text-xs font-medium card-elevated transition-[transform,opacity] duration-200 translate-y-2 opacity-0`;
       toast.innerHTML = `<i data-lucide="${iconName}" class="w-4 h-4 shrink-0 ${iconColor}"></i><span class="text-[var(--ink-primary)]">${escapeHtml(message)}</span>`;
       container.appendChild(toast);
       refreshIcons();
@@ -2269,7 +2269,7 @@
       const pct = Math.round((done / fileQueue.length) * 100) || 0;
       batchSummaryText.textContent = `Converted ${done} of ${fileQueue.length} items (${pct}%)`;
       batchSizeText.textContent = `Payload: ${formatBytes(fileQueue.reduce((a, b) => a + (b.file.size || 0), 0))}`;
-      batchProgressBar.style.width = `${pct}%`;
+      batchProgressBar.style.transform = `translateX(${pct - 100}%)`;
       queueCountBadge.textContent = fileQueue.length;
       renderQueueList();
       renderInspector();
@@ -2640,7 +2640,7 @@
       const doneCount = ocrQueue.filter(i => i.status === 'done').length;
       const pct = hasItems ? Math.round((doneCount / ocrQueue.length) * 100) : 0;
       ocrBatchSummary.textContent = `Processed ${doneCount} of ${ocrQueue.length} images (${pct}%)`;
-      ocrBatchProgress.style.width = `${pct}%`;
+      ocrBatchProgress.style.transform = `translateX(${pct - 100}%)`;
       ocrQueueCount.textContent = ocrQueue.length;
 
       // Render Queue List
@@ -2824,7 +2824,7 @@
         btn.type = 'button';
         btn.dataset.pdfTool = id;
         btn.dataset.pdfCat = meta.cat;
-        btn.className = 'pdf-tool-card group p-5 sm:p-6 text-left rounded-2xl bg-[var(--bg-panel)] border border-[var(--border-hairline)] hover:border-[var(--accent)] hover:-translate-y-0.5 card-elevated transition-all duration-200 flex flex-col gap-3.5';
+        btn.className = 'pdf-tool-card group p-5 sm:p-6 text-left rounded-2xl bg-[var(--bg-panel)] border border-[var(--border-hairline)] hover:border-[var(--accent)] hover:-translate-y-0.5 card-elevated transition-[transform,border-color,box-shadow] duration-200 flex flex-col gap-3.5';
         btn.innerHTML = `
           <div class="w-11 h-11 rounded-xl ${toneBg} border border-[var(--border-hairline)] flex items-center justify-center">
             <i data-lucide="${meta.icon}" class="w-5 h-5"></i>
