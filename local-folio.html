@@ -38,6 +38,7 @@
   <script defer src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/dompurify@3.1.6/dist/purify.min.js"></script>
   <script defer src="https://unpkg.com/lucide@latest"></script>
 
   <style>
@@ -2332,6 +2333,12 @@
       }
     }
 
+    function renderSafeMarkdown(md) {
+      if (!window.marked) return `<pre class="whitespace-pre-wrap text-xs">${escapeHtml(md)}</pre>`;
+      const rawHtml = marked.parse(md || '');
+      return window.DOMPurify ? DOMPurify.sanitize(rawHtml) : escapeHtml(md);
+    }
+
     function renderInspector() {
       const item = fileQueue.find(i => i.id === activeFileId);
       if (!item) { inspectorEmptyState.classList.remove('hidden'); inspectorViews.classList.add('hidden'); return; }
@@ -2341,7 +2348,7 @@
       inspectorFileSub.textContent = `${item.url ? 'URL' : formatBytes(item.file.size)} / ${item.method || item.status}`;
       const text = item.status === 'done' ? item.markdown : item.status === 'error' ? `Error: ${item.errorMsg}` : 'Processing...';
       markdownTextarea.value = text;
-      inspectorPreviewView.innerHTML = item.status === 'done' ? marked.parse(text) : `<p class="text-xs text-[var(--ink-muted)]">${escapeHtml(text)}</p>`;
+      inspectorPreviewView.innerHTML = item.status === 'done' ? renderSafeMarkdown(text) : `<p class="text-xs text-[var(--ink-muted)]">${escapeHtml(text)}</p>`;
       inspectorCharCount.textContent = `${text.length.toLocaleString()} chars / ${(text.trim() ? text.trim().split(/\s+/).length : 0).toLocaleString()} words / ${text.split('\n').length} lines`;
       inspectorStatusText.textContent = item.status === 'done' ? 'Ready' : item.status;
       inspectorViews.classList.toggle('md:grid-cols-2', activeTab === 'split');
@@ -2473,16 +2480,23 @@
                 if (!window.pdfjsLib) throw new Error('PDF.js not loaded');
                 const pdf = await pdfjsLib.getDocument({ data: await item.file.arrayBuffer() }).promise;
                 const pageTexts = [];
-                for (let p = 1; p <= pdf.numPages; p++) {
-                  if (cancelOcrRequested) throw new DOMException('Cancelled', 'AbortError');
-                  const pg = await pdf.getPage(p);
-                  const vp = pg.getViewport({ scale: 1.5 });
-                  const cv = document.createElement('canvas');
-                  cv.width = Math.max(1, Math.floor(vp.width));
-                  cv.height = Math.max(1, Math.floor(vp.height));
-                  await pg.render({ canvasContext: cv.getContext('2d'), viewport: vp }).promise;
-                  const r = await Tesseract.recognize(cv, lang);
-                  pageTexts.push(`--- Page ${p} ---\n${(r.data.text || '').trim()}`);
+                const ocrWorker = Tesseract.createWorker ? await Tesseract.createWorker(lang) : null;
+                try {
+                  for (let p = 1; p <= pdf.numPages; p++) {
+                    if (cancelOcrRequested) throw new DOMException('Cancelled', 'AbortError');
+                    const pg = await pdf.getPage(p);
+                    const vp = pg.getViewport({ scale: 1.5 });
+                    const cv = document.createElement('canvas');
+                    cv.width = Math.max(1, Math.floor(vp.width));
+                    cv.height = Math.max(1, Math.floor(vp.height));
+                    await pg.render({ canvasContext: cv.getContext('2d'), viewport: vp }).promise;
+                    const r = ocrWorker ? await ocrWorker.recognize(cv) : await Tesseract.recognize(cv, lang);
+                    cv.width = 0;
+                    cv.height = 0;
+                    pageTexts.push(`--- Page ${p} ---\n${(r.data.text || '').trim()}`);
+                  }
+                } finally {
+                  if (ocrWorker) await ocrWorker.terminate();
                 }
                 outText = pageTexts.join('\n\n');
               } else {
@@ -3011,6 +3025,23 @@
 
     // ── Real-Time Visual Preview Engine for PDF Tools (WebP + Skeleton + Pagination) ──
     const pdfPreviewCache = new WeakMap(); // File -> { kind, pages: [{page, src, w, h}], totalPages, renderedLimit, url, htmlText }
+    const pdfPreviewOrder = [];
+    const PDF_PREVIEW_CACHE_MAX = 4;
+    function setPdfPreviewCache(file, entry) {
+      pdfPreviewCache.set(file, entry);
+      const idx = pdfPreviewOrder.indexOf(file);
+      if (idx !== -1) pdfPreviewOrder.splice(idx, 1);
+      pdfPreviewOrder.push(file);
+      while (pdfPreviewOrder.length > PDF_PREVIEW_CACHE_MAX) {
+        const oldest = pdfPreviewOrder.shift();
+        const oldEntry = pdfPreviewCache.get(oldest);
+        if (oldEntry) {
+          oldEntry.pdfBuf = null;
+          if (oldEntry.pageMap) oldEntry.pageMap.clear();
+        }
+        pdfPreviewCache.delete(oldest);
+      }
+    }
     const pdfPreviewInFlight = new WeakMap(); // Deduplicates concurrent renders for the same File
     let pdfPreviewRenderSeq = 0;
     let pdfPreviewPageLimit = 12;
@@ -3155,6 +3186,8 @@
                 textLower = tc.items.map(it => it.str).join(' ').toLowerCase();
               } catch (_) {}
               pageMap.set(i, { page: i, src: canvasToWebpOrJpeg(cv), w: vp.width, h: vp.height, textLower });
+              cv.width = 0;
+              cv.height = 0;
             }
             const pages = Array.from({ length: limit }, (_, idx) => pageMap.get(idx + 1)).filter(Boolean);
             const entry = {
@@ -3166,13 +3199,13 @@
               pdfBuf: buf,
               isOffice: isOfficeDoc
             };
-            pdfPreviewCache.set(file, entry);
+            setPdfPreviewCache(file, entry);
             return entry;
           } catch (err) {
             const entry = isOfficeDoc
               ? { kind: 'doc', ext: (nameLower.split('.').pop() || 'file').toUpperCase(), error: err.message || 'Preview unavailable' }
               : { kind: 'pdf-locked', totalPages: 0, pages: [], error: err.message || 'Encrypted or unreadable PDF' };
-            pdfPreviewCache.set(file, entry);
+            setPdfPreviewCache(file, entry);
             return entry;
           }
         }
@@ -4584,13 +4617,13 @@
             fullMd += decoder.decode(value, { stream: true });
             const now = performance.now();
             if (now - lastPaint > 80) {
-              prev.innerHTML = window.marked ? marked.parse(fullMd) : escapeHtml(fullMd);
+              prev.innerHTML = renderSafeMarkdown(fullMd);
               prev.scrollTop = prev.scrollHeight;
               lastPaint = now;
             }
           }
           fullMd += decoder.decode();
-          prev.innerHTML = window.marked ? marked.parse(fullMd) : escapeHtml(fullMd);
+          prev.innerHTML = renderSafeMarkdown(fullMd);
           blob = new Blob([fullMd], { type: 'text/markdown;charset=utf-8' });
         } else {
           blob = await res.blob();
