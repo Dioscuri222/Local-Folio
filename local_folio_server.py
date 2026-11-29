@@ -1,6 +1,9 @@
 import asyncio
 import io
+import ipaddress
 import os
+import re
+import socket
 import tempfile
 import threading
 import time
@@ -8,6 +11,7 @@ import zipfile
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
+from urllib.parse import urlparse
 
 import numpy as np
 import pypdfium2 as pdfium
@@ -42,11 +46,29 @@ OFFLINE_DOWNLOAD_URL = os.environ.get(
 
 app = FastAPI(title="Local-Folio — Local PDF, OCR & Markdown Suite")
 
+_server_port = os.environ.get("PORT", "8765").strip()
+_allowed_origins = [
+    f"http://127.0.0.1:{_server_port}",
+    f"http://localhost:{_server_port}",
+    "http://127.0.0.1:8765",
+    "http://localhost:8765",
+]
+if IS_ONLINE_MODE:
+    _allowed_origins.extend([
+        "https://huggingface.co",
+        "https://dioscuri222-local-folio.hf.space",
+        "https://dioscuri222-local-folio.static.hf.space",
+    ])
+_extra_origins = os.environ.get("FOLIO_CORS_ORIGINS", "").strip()
+if _extra_origins:
+    _allowed_origins.extend([o.strip() for o in _extra_origins.split(",") if o.strip()])
+_allowed_origins = list(dict.fromkeys(_allowed_origins))
+
 app.add_middleware(GZipMiddleware, minimum_size=1000)
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_methods=["*"],
+    allow_origins=_allowed_origins,
+    allow_methods=["GET", "POST", "OPTIONS"],
     allow_headers=["*"],
     expose_headers=[
         "X-Original-Size",
@@ -61,6 +83,55 @@ app.add_middleware(
         "Content-Disposition",
     ],
 )
+
+
+def validate_public_http_url(raw_url: str) -> str:
+    """Validate that a user-supplied URL is http(s) and does not target private/loopback IPs (SSRF guard)."""
+    candidate = (raw_url or "").strip()
+    if not candidate:
+        raise ValueError("Enter a valid http:// or https:// URL.")
+    if not candidate.startswith(("http://", "https://")):
+        candidate = f"https://{candidate}"
+    parsed = urlparse(candidate)
+    if parsed.scheme not in ("http", "https") or not parsed.netloc or any(c.isspace() for c in candidate):
+        raise ValueError("Enter a valid http:// or https:// URL.")
+    host = (parsed.hostname or "").strip().lower()
+    if not host:
+        raise ValueError("URL is missing a valid hostname.")
+    if os.environ.get("FOLIO_ALLOW_LOCAL_URLS") == "1":
+        return candidate
+    if host in ("localhost", "127.0.0.1", "::1", "0.0.0.0") or host.endswith(".local"):
+        raise ValueError("Localhost and internal network URLs are blocked for security.")
+    try:
+        infos = socket.getaddrinfo(host, None)
+        for info in infos:
+            ip_str = info[4][0].split("%")[0]
+            ip_obj = ipaddress.ip_address(ip_str)
+            if ip_obj.is_private or ip_obj.is_loopback or ip_obj.is_link_local or ip_obj.is_reserved or ip_obj.is_multicast:
+                raise ValueError("Private or internal IP addresses are blocked for security.")
+    except socket.gaierror:
+        raise ValueError(f"Could not resolve hostname: {host}")
+    return candidate
+
+
+def sanitize_content_disposition_filename(filename: str) -> str:
+    """Sanitize Content-Disposition filename against quotes, CR/LF, and path traversal."""
+    base = Path(filename or "download").name
+    cleaned = re.sub(r'[^A-Za-z0-9._ -]', '_', base).strip(" .")
+    return cleaned or "download"
+
+
+async def stream_upload_to_path(upload: UploadFile, dest_path: Path, chunk_size: int = 1024 * 1024) -> int:
+    """Stream an UploadFile to disk in chunks to avoid holding large files in RAM."""
+    total = 0
+    with dest_path.open("wb") as fh:
+        while True:
+            chunk = await upload.read(chunk_size)
+            if not chunk:
+                break
+            fh.write(chunk)
+            total += len(chunk)
+    return total
 
 
 @app.middleware("http")
@@ -80,6 +151,12 @@ async def add_server_timing_and_trace(request: Request, call_next):
     response = await call_next(request)
     dur_ms = (time.perf_counter() - t0) * 1000.0
     response.headers["Server-Timing"] = f"app;dur={dur_ms:.1f}"
+    cd = response.headers.get("content-disposition")
+    if cd and 'filename="' in cd:
+        m = re.search(r'filename="([^"]*)"', cd)
+        if m:
+            safe_name = sanitize_content_disposition_filename(m.group(1))
+            response.headers["Content-Disposition"] = f'attachment; filename="{safe_name}"'
     if dur_ms >= 1500.0 and not request.url.path.startswith("/api/jobs/"):
         print(f"[Local-Folio][Slow] {request.method} {request.url.path} took {dur_ms:.0f}ms")
     return response
@@ -593,21 +670,19 @@ async def convert_file(
 ):
     filename = file.filename or "untitled"
     ext = Path(filename).suffix.lower()
-    raw_bytes = await file.read()
-    size = len(raw_bytes)
     content_type = file.content_type or ""
+    tmp_dir_obj = tempfile.TemporaryDirectory()
+    tmp_path = Path(tmp_dir_obj.name) / f"input{ext}"
+    size = await stream_upload_to_path(file, tmp_path)
 
     def _run():
-        method = (
-            "Microsoft MarkItDown + Vision"
-            if (llm_model and (llm_api_key or llm_base_url))
-            else "Microsoft MarkItDown"
-        )
-        _job_init(job_id, total=0, detail=f"Converting {filename}...")
-
-        with tempfile.TemporaryDirectory() as tmp_dir:
-            tmp_path = Path(tmp_dir) / f"input{ext}"
-            tmp_path.write_bytes(raw_bytes)
+        try:
+            method = (
+                "Microsoft MarkItDown + Vision"
+                if (llm_model and (llm_api_key or llm_base_url))
+                else "Microsoft MarkItDown"
+            )
+            _job_init(job_id, total=0, detail=f"Converting {filename}...")
 
             md_engine = create_markitdown_instance(
                 llm_api_key=llm_api_key.strip() if llm_api_key else None,
@@ -617,41 +692,42 @@ async def convert_file(
             result = md_engine.convert(str(tmp_path))
             text = (result.text_content or "").strip()
 
-        is_empty_pdf = ext == ".pdf" and len(text) == 0
+            is_empty_pdf = ext == ".pdf" and len(text) == 0
 
-        # Automatic server-side RapidOCR fallback for scanned/image-only PDFs
-        if is_empty_pdf and enable_ocr:
-            try:
-                ocr_sections: List[str] = []
-                total_pages = 0
-                for page_num, total, page_img in iter_pdf_pages_pil(raw_bytes, scale=1.5):
-                    total_pages = total
-                    _job_update(job_id, page_num - 1, total, f"OCR page {page_num} of {total} ({filename})")
-                    page_txt, _, _, _ = run_rapidocr_on_image(page_img, rotate_mode="0")
-                    if total > 1:
-                        ocr_sections.append(f"## Page {page_num}\n\n{page_txt or '> [No text detected]'}")
-                    else:
-                        ocr_sections.append(page_txt or "> [No text detected]")
-                    _job_update(job_id, page_num, total, f"OCR page {page_num} of {total} ({filename})")
-                text = f"# {Path(filename).stem}\n\n" + "\n\n".join(ocr_sections)
-                method = "RapidOCR (PDF Scan)"
-                is_empty_pdf = False
-            except JobCancelledError:
-                raise
-            except Exception as ocr_exc:
-                text = f"> [RapidOCR fallback failed: {ocr_exc}]"
+            # Automatic server-side RapidOCR fallback for scanned/image-only PDFs
+            if is_empty_pdf and enable_ocr:
+                try:
+                    ocr_sections: List[str] = []
+                    raw_bytes = tmp_path.read_bytes()
+                    for page_num, total, page_img in iter_pdf_pages_pil(raw_bytes, scale=1.5):
+                        _job_update(job_id, page_num - 1, total, f"OCR page {page_num} of {total} ({filename})")
+                        page_txt, _, _, _ = run_rapidocr_on_image(page_img, rotate_mode="0")
+                        if total > 1:
+                            ocr_sections.append(f"## Page {page_num}\n\n{page_txt or '> [No text detected]'}")
+                        else:
+                            ocr_sections.append(page_txt or "> [No text detected]")
+                        _job_update(job_id, page_num, total, f"OCR page {page_num} of {total} ({filename})")
+                    text = f"# {Path(filename).stem}\n\n" + "\n\n".join(ocr_sections)
+                    method = "RapidOCR (PDF Scan)"
+                    is_empty_pdf = False
+                except JobCancelledError:
+                    raise
+                except Exception as ocr_exc:
+                    text = f"> [RapidOCR fallback failed: {ocr_exc}]"
 
-        markdown = (
-            build_frontmatter(filename, size, content_type, method) if enable_frontmatter else ""
-        ) + text
-        _job_finish(job_id, "done", f"Converted {filename}")
-        return {
-            "filename": filename,
-            "markdown": markdown,
-            "raw_text_length": len(text),
-            "is_empty_pdf": is_empty_pdf,
-            "method": method,
-        }
+            markdown = (
+                build_frontmatter(filename, size, content_type, method) if enable_frontmatter else ""
+            ) + text
+            _job_finish(job_id, "done", f"Converted {filename}")
+            return {
+                "filename": filename,
+                "markdown": markdown,
+                "raw_text_length": len(text),
+                "is_empty_pdf": is_empty_pdf,
+                "method": method,
+            }
+        finally:
+            tmp_dir_obj.cleanup()
 
     try:
         return await asyncio.to_thread(_run)
@@ -671,13 +747,18 @@ async def convert_url(
     llm_base_url: Optional[str] = Form(None),
     llm_model: Optional[str] = Form(None),
 ):
+    try:
+        safe_url = validate_public_http_url(url)
+    except ValueError as exc:
+        return JSONResponse(status_code=400, content={"error": str(exc)})
+
     def _run_url():
         md_engine = create_markitdown_instance(
             llm_api_key=llm_api_key.strip() if llm_api_key else None,
             llm_base_url=llm_base_url.strip() if llm_base_url else None,
             llm_model=llm_model.strip() if llm_model else None,
         )
-        result = md_engine.convert_url(url.strip())
+        result = md_engine.convert_url(safe_url)
         return (result.text_content or "").strip()
 
     try:
@@ -687,13 +768,13 @@ async def convert_url(
 
     method = "Microsoft MarkItDown (URL)"
     markdown = (
-        build_frontmatter(url.strip(), len(text.encode("utf-8")), "text/uri-list", method)
+        build_frontmatter(safe_url, len(text.encode("utf-8")), "text/uri-list", method)
         if enable_frontmatter
         else ""
     ) + text
 
     return {
-        "filename": url.strip(),
+        "filename": safe_url,
         "markdown": markdown,
         "raw_text_length": len(text),
         "method": method,
