@@ -4,6 +4,7 @@ import ipaddress
 import os
 import re
 import socket
+import sys
 import tempfile
 import threading
 import time
@@ -32,7 +33,14 @@ except ImportError:
 
     _RAPIDOCR_V1 = False
 
-APP_DIR = Path(__file__).resolve().parent
+def _resolve_resource_dir() -> Path:
+    """Resolve bundled resource directory for both source runs and PyInstaller frozen builds."""
+    if getattr(sys, "frozen", False) and hasattr(sys, "_MEIPASS"):
+        return Path(sys._MEIPASS)
+    return Path(__file__).resolve().parent
+
+
+APP_DIR = _resolve_resource_dir()
 HTML_PATH = APP_DIR / "local-folio.html"
 
 DEPLOY_MODE = os.environ.get("FOLIO_DEPLOY_MODE", "offline").strip().lower()
