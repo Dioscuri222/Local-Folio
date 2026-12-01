@@ -85,6 +85,62 @@ def _find_free_port(preferred: int = 8765) -> int:
         return int(sock.getsockname()[1])
 
 
+def _enable_windows_dpi_and_appid() -> None:
+    """Enable Per-Monitor High-DPI awareness and explicit AppUserModelID on Windows."""
+    if sys.platform != "win32":
+        return
+    try:
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("Dioscuri222.LocalFolio.Desktop.1")
+    except Exception:
+        pass
+    try:
+        ctypes.windll.shcore.SetProcessDpiAwareness(2)  # PROCESS_PER_MONITOR_DPI_AWARE
+    except Exception:
+        try:
+            ctypes.windll.user32.SetProcessDPIAware()
+        except Exception:
+            pass
+
+
+def _apply_crisp_window_icons(root, assets_dir: Path, icon_path: Path) -> None:
+    """Apply multi-size PNG iconphoto and native Win32 WM_SETICON for crisp Taskbar rendering."""
+    import tkinter as tk
+
+    photos = []
+    for sz in (256, 64, 48, 32, 16):
+        png_path = assets_dir / f"icon-{sz}.png"
+        if png_path.exists():
+            try:
+                photos.append(tk.PhotoImage(file=str(png_path)))
+            except Exception:
+                pass
+    if photos:
+        root._icon_refs = photos
+        try:
+            root.iconphoto(True, *photos)
+        except Exception:
+            pass
+
+    if icon_path.exists():
+        try:
+            root.iconbitmap(default=str(icon_path))
+        except Exception:
+            pass
+        if sys.platform == "win32":
+            try:
+                root.update_idletasks()
+                hwnd = ctypes.windll.user32.GetParent(root.winfo_id()) or root.winfo_id()
+                # IMAGE_ICON=1, LR_LOADFROMFILE=0x0010, WM_SETICON=0x0080
+                big_h = ctypes.windll.user32.LoadImageW(0, str(icon_path), 1, 48, 48, 0x0010)
+                small_h = ctypes.windll.user32.LoadImageW(0, str(icon_path), 1, 24, 24, 0x0010)
+                if big_h:
+                    ctypes.windll.user32.SendMessageW(hwnd, 0x0080, 1, big_h)
+                if small_h:
+                    ctypes.windll.user32.SendMessageW(hwnd, 0x0080, 0, small_h)
+            except Exception:
+                pass
+
+
 def _run_gui_window(url: str, icon_path: Path, on_quit) -> None:
     import tkinter as tk
 
@@ -94,11 +150,7 @@ def _run_gui_window(url: str, icon_path: Path, on_quit) -> None:
     root.resizable(False, False)
     root.configure(bg="#faf6f0")
 
-    if icon_path.exists():
-        try:
-            root.iconbitmap(default=str(icon_path))
-        except Exception:
-            pass
+    _apply_crisp_window_icons(root, icon_path.parent, icon_path)
 
     frame = tk.Frame(root, bg="#faf6f0", padx=18, pady=16)
     frame.pack(fill="both", expand=True)
@@ -201,6 +253,7 @@ def main() -> int:
     args = parser.parse_args()
 
     _setup_console_streams(args.no_gui)
+    _enable_windows_dpi_and_appid()
 
     preferred_port = args.port if args.port > 0 else 8765
     if not args.force_new and args.port > 0 and _probe_health(preferred_port):
