@@ -7,15 +7,15 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Release tag (e.g. v1.1.0)'
+        description: 'Release tag (e.g. v1.0.0)'
         required: true
-        default: 'v1.1.0'
+        default: 'v1.0.0'
 
 permissions:
   contents: write
 
 jobs:
-  package-offline-zip:
+  release:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -28,57 +28,10 @@ jobs:
           cd dist
           zip -r ../Local-Folio-Offline.zip Local-Folio/
 
-      - name: Upload offline script bundle artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: offline-zip
-          path: Local-Folio-Offline.zip
-
-  build-windows-exe:
-    runs-on: windows-latest
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Setup Python 3.12
-        uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-          cache: 'pip'
-
-      - name: Install dependencies and PyInstaller
-        run: |
-          python -m pip install --upgrade pip
-          pip install -r requirements.txt pyinstaller
-
-      - name: Build Portable Windows Executable (.exe)
-        run: python build_exe.py
-
-      - name: Upload Windows portable exe artifacts
-        uses: actions/upload-artifact@v4
-        with:
-          name: windows-exe
-          path: |
-            dist/Local-Folio-Windows-x64.zip
-            dist/SHA256SUMS.txt
-
-  publish-release:
-    needs: [package-offline-zip, build-windows-exe]
-    runs-on: ubuntu-latest
-    steps:
-      - name: Download all release artifacts
-        uses: actions/download-artifact@v4
-        with:
-          path: release-assets
-          merge-multiple: true
-
-      - name: Create Atomic GitHub Release
+      - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ github.event.inputs.tag || github.ref_name }}
-          name: Local-Folio ${{ github.event.inputs.tag || github.ref_name }} (Portable EXE + Offline)
+          name: Local-Folio ${{ github.event.inputs.tag || github.ref_name }} (Unlimited Offline)
           generate_release_notes: true
-          files: |
-            release-assets/Local-Folio-Windows-x64.zip
-            release-assets/Local-Folio-Offline.zip
-            release-assets/SHA256SUMS.txt
+          files: Local-Folio-Offline.zip
