@@ -10,6 +10,8 @@ datas = [
     (str(ROOT / "local-folio.html"), "."),
     (str(ROOT / "assets" / "local-folio.ico"), "assets"),
 ]
+for icon_png in sorted((ROOT / "assets").glob("icon-*.png")):
+    datas.append((str(icon_png), "assets"))
 binaries = []
 hiddenimports = [
     "local_folio_server",
