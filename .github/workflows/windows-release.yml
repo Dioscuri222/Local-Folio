@@ -1,0 +1,59 @@
+name: Build & Publish Windows Release
+
+on:
+  push:
+    tags:
+      - 'win-v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag (e.g. win-v1.0.0)'
+        required: true
+        default: 'win-v1.0.0'
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout windows branch
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: 'pip'
+
+      - name: Install dependencies & PyInstaller
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt pyinstaller
+
+      - name: Build Portable ZIP and Inno Setup Installer
+        shell: pwsh
+        run: |
+          $rawTag = "${{ github.event.inputs.tag || github.ref_name }}"
+          $ver = ($rawTag -replace '^(win-)?v', '')
+          if (-not $ver) { $ver = "1.0.0" }
+          python build_exe.py --mode all --version $ver
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.event.inputs.tag || github.ref_name }}
+          name: Local-Folio ${{ github.event.inputs.tag || github.ref_name }} (Windows x64)
+          generate_release_notes: true
+          body: |
+            ### Downloads (Windows x64)
+            - **Installer (`Local-Folio-Windows-x64-Setup.exe`)** — Recommended for daily use (Per-User install, Start Menu shortcut, optional full data cleanup on uninstall).
+            - **Portable (`Local-Folio-Windows-x64-Portable.zip`)** — Extract anywhere and run `Local-Folio.exe` (logs stay inside the portable folder via `portable.txt`).
+            - **Checksums (`SHA256SUMS.txt`)** — Verify file integrity before running.
+
+            > **Windows SmartScreen Notice:** Because this open-source build is not commercially code-signed, Windows Defender SmartScreen may show *"Windows protected your PC"*. Click **More info → Run anyway** after verifying the SHA-256 hash in `SHA256SUMS.txt`.
+          files: |
+            dist/Local-Folio-Windows-x64-Portable.zip
+            dist/Local-Folio-Windows-x64-Setup.exe
+            dist/SHA256SUMS.txt

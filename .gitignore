@@ -31,10 +31,3 @@ Thumbs.db
 
 # Hugging Face Spaces deployment bundle (kept local, not pushed to GitHub)
 hf-space/
-
-# Local-only Windows .exe packaging helpers (kept locally, not pushed to GitHub)
-desktop_launcher.py
-local_folio.spec
-build_exe.py
-scripts/generate_icon.py
-assets/
