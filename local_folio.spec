@@ -24,7 +24,7 @@ def _build_win_version_info():
     except Exception:
         return None
 
-    raw_ver = os.environ.get("LOCAL_FOLIO_VERSION", "1.1.2").strip().lstrip("v")
+    raw_ver = os.environ.get("LOCAL_FOLIO_VERSION", "1.1.3").strip().lstrip("v")
     nums = [int(x) for x in re.findall(r"\d+", raw_ver)[:4]]
     while len(nums) < 4:
         nums.append(0)
@@ -91,9 +91,30 @@ hiddenimports = [
     "win32api",
     "win32con",
     "win32gui",
+    "win32com",
+    "win32com.client",
+    "pythoncom",
+    "pywintypes",
+    "openai",
 ]
 
-for pkg in ("rapidocr_onnxruntime", "rapidocr", "onnxruntime", "markitdown", "magika", "pdfplumber", "pypdfium2"):
+for pkg in (
+    "rapidocr_onnxruntime",
+    "rapidocr",
+    "onnxruntime",
+    "markitdown",
+    "magika",
+    "pdfplumber",
+    "pypdfium2",
+    "pypdf",
+    "pikepdf",
+    "pymupdf",
+    "PIL",
+    "numpy",
+    "pdf2docx",
+    "openpyxl",
+    "pptx",
+):
     try:
         pkg_datas, pkg_bins, pkg_hidden = collect_all(pkg)
         datas.extend(pkg_datas)

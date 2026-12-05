@@ -137,7 +137,7 @@ def main() -> int:
         default="all",
         help="Build target: portable (.zip), installer (Setup.exe), or all (default).",
     )
-    parser.add_argument("--version", default="1.1.2", help="AppVersion passed to PyInstaller and Inno Setup.")
+    parser.add_argument("--version", default="1.1.3", help="AppVersion passed to PyInstaller and Inno Setup.")
     args = parser.parse_args()
 
     exe_path = build_pyinstaller(version=args.version)
