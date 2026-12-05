@@ -1,10 +1,12 @@
 import asyncio
+import hashlib
 import io
 import ipaddress
 import json
 import os
 import re
 import socket
+import subprocess
 import sys
 import tempfile
 import threading
@@ -45,6 +47,194 @@ def _resolve_resource_dir() -> Path:
 
 APP_DIR = _resolve_resource_dir()
 HTML_PATH = APP_DIR / "local-folio.html"
+
+def _resolve_app_version() -> str:
+    env_ver = os.environ.get("LOCAL_FOLIO_VERSION", "").strip().lstrip("v")
+    if env_ver:
+        return env_ver
+    base = Path(sys.executable).resolve().parent if getattr(sys, "frozen", False) else Path(__file__).resolve().parent
+    ver_file = base / "app_version.txt"
+    if ver_file.is_file():
+        txt = ver_file.read_text(encoding="utf-8", errors="ignore").strip().lstrip("v")
+        if txt:
+            return txt
+    return "1.1.0"
+
+
+APP_VERSION = _resolve_app_version()
+GITHUB_RELEASES_API = "https://api.github.com/repos/Dioscuri222/Local-Folio/releases"
+_ALLOWED_UPDATE_HOSTS = {
+    "github.com",
+    "api.github.com",
+    "objects.githubusercontent.com",
+    "release-assets.githubusercontent.com",
+}
+_desktop_shutdown_callback = None
+
+
+def register_desktop_shutdown_callback(cb) -> None:
+    """Allow desktop_launcher.py to register a clean GUI+server exit callback for auto-updates."""
+    global _desktop_shutdown_callback
+    _desktop_shutdown_callback = cb
+
+
+def _resolve_app_dir() -> Path:
+    if getattr(sys, "frozen", False):
+        return Path(sys.executable).resolve().parent
+    return Path(__file__).resolve().parent
+
+
+def _is_portable_runtime() -> bool:
+    return (_resolve_app_dir() / "portable.txt").is_file()
+
+
+def _parse_semver(tag_or_ver: str) -> Tuple[int, int, int]:
+    cleaned = re.sub(r"^(win-)?v", "", (tag_or_ver or "").strip(), flags=re.IGNORECASE)
+    nums = [int(x) for x in re.findall(r"\d+", cleaned)[:3]]
+    while len(nums) < 3:
+        nums.append(0)
+    return nums[0], nums[1], nums[2]
+
+
+def _validate_github_asset_url(url: str) -> str:
+    parsed = urlparse((url or "").strip())
+    host = (parsed.hostname or "").lower()
+    if parsed.scheme != "https" or not host:
+        raise ValueError("Invalid update asset URL.")
+    if host not in _ALLOWED_UPDATE_HOSTS and not host.endswith(".githubusercontent.com"):
+        raise ValueError(f"Untrusted update host: {host}")
+    return parsed.geturl()
+
+
+def _fetch_latest_win_release(timeout: float = 3.0) -> Optional[Dict[str, Any]]:
+    req = urllib.request.Request(
+        GITHUB_RELEASES_API,
+        headers={
+            "Accept": "application/vnd.github+json",
+            "User-Agent": f"Local-Folio/{APP_VERSION}",
+        },
+        method="GET",
+    )
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        releases = json.loads(resp.read().decode("utf-8", errors="replace"))
+    if not isinstance(releases, list):
+        return None
+
+    best_rel = None
+    best_ver = (-1, -1, -1)
+    for rel in releases:
+        if not isinstance(rel, dict) or rel.get("draft") or rel.get("prerelease"):
+            continue
+        tag = str(rel.get("tag_name") or "").strip()
+        if not tag.lower().startswith("win-v"):
+            continue
+        ver = _parse_semver(tag)
+        if ver > best_ver:
+            best_ver = ver
+            best_rel = rel
+    return best_rel
+
+
+def _parse_sha256sums(content: str) -> Dict[str, str]:
+    sums: Dict[str, str] = {}
+    for line in (content or "").splitlines():
+        m = re.match(r"^\s*([a-fA-F0-9]{64})\s+\*?(.+?)\s*$", line)
+        if m:
+            digest = m.group(1).lower()
+            name = Path(m.group(2).strip()).name.lower()
+            sums[name] = digest
+    return sums
+
+
+def _download_github_asset(url: str, dest: Path, job_id: Optional[str], label: str) -> str:
+    safe_url = _validate_github_asset_url(url)
+    req = urllib.request.Request(
+        safe_url,
+        headers={"User-Agent": f"Local-Folio/{APP_VERSION}"},
+        method="GET",
+    )
+    hasher = hashlib.sha256()
+    downloaded = 0
+    with urllib.request.urlopen(req, timeout=180) as resp:
+        total_bytes = int(resp.headers.get("Content-Length") or 0)
+        total_mb = max(1, int(round(total_bytes / (1024 * 1024)))) if total_bytes > 0 else 100
+        _job_init(job_id, total=total_mb, detail=f"Downloading {label}...")
+        with dest.open("wb") as fh:
+            while True:
+                chunk = resp.read(256 * 1024)
+                if not chunk:
+                    break
+                fh.write(chunk)
+                hasher.update(chunk)
+                downloaded += len(chunk)
+                if total_bytes > 0:
+                    cur_mb = min(total_mb, int(round(downloaded / (1024 * 1024))))
+                    _job_update(job_id, cur_mb, total_mb, f"Downloading {label} ({cur_mb}/{total_mb} MB)...")
+    return hasher.hexdigest().lower()
+
+
+def _launch_windows_update(asset_path: Path, mode: str, app_dir: Path) -> None:
+    creationflags = (
+        getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+        | getattr(subprocess, "DETACHED_PROCESS", 0)
+    )
+    if mode == "installed":
+        subprocess.Popen(
+            [str(asset_path), "/SILENT", "/CLOSEAPPLICATIONS", "/RESTARTAPPLICATIONS"],
+            creationflags=creationflags,
+            close_fds=True,
+        )
+    else:
+        ps_script = asset_path.parent / "apply_portable_update.ps1"
+        pid = os.getpid()
+        zip_str = str(asset_path).replace("'", "''")
+        app_str = str(app_dir).replace("'", "''")
+        stage_str = str(asset_path.parent / "stage").replace("'", "''")
+        tmp_root_str = str(asset_path.parent).replace("'", "''")
+        ps_body = f"""$ErrorActionPreference = 'Stop'
+try {{ Wait-Process -Id {pid} -Timeout 30 -ErrorAction SilentlyContinue }} catch {{}}
+Start-Sleep -Milliseconds 600
+if (Test-Path '{stage_str}') {{ Remove-Item -Recurse -Force '{stage_str}' }}
+Expand-Archive -Path '{zip_str}' -DestinationPath '{stage_str}' -Force
+$src = Join-Path '{stage_str}' 'Local-Folio'
+if (-not (Test-Path $src)) {{ $src = '{stage_str}' }}
+Get-ChildItem -Path $src -Force | ForEach-Object {{
+    if ($_.Name -ne 'logs') {{
+        Copy-Item -Path $_.FullName -Destination '{app_str}' -Recurse -Force
+    }}
+}}
+$exe = Join-Path '{app_str}' 'Local-Folio.exe'
+if (Test-Path $exe) {{ Start-Process -FilePath $exe -WorkingDirectory '{app_str}' }}
+try {{ Remove-Item -Recurse -Force '{tmp_root_str}' -ErrorAction SilentlyContinue }} catch {{}}
+"""
+        ps_script.write_text(ps_body, encoding="utf-8")
+        subprocess.Popen(
+            [
+                "powershell.exe",
+                "-NoProfile",
+                "-ExecutionPolicy",
+                "Bypass",
+                "-WindowStyle",
+                "Hidden",
+                "-File",
+                str(ps_script),
+            ],
+            creationflags=creationflags,
+            close_fds=True,
+        )
+
+    def _delayed_exit():
+        time.sleep(0.75)
+        if callable(_desktop_shutdown_callback):
+            try:
+                _desktop_shutdown_callback()
+                return
+            except Exception:
+                pass
+        os._exit(0)
+
+    threading.Thread(target=_delayed_exit, daemon=True).start()
+
 
 DEPLOY_MODE = os.environ.get("FOLIO_DEPLOY_MODE", "offline").strip().lower()
 IS_ONLINE_MODE = DEPLOY_MODE == "online"
@@ -790,14 +980,151 @@ async def health_check():
     return {
         "status": "ok",
         "engine": "local-folio",
+        "version": APP_VERSION,
         "deploy_mode": "online" if IS_ONLINE_MODE else "offline",
+        "desktop_mode": (not IS_ONLINE_MODE) and sys.platform == "win32",
+        "runtime_mode": "portable" if _is_portable_runtime() else "installed",
         "limits": {
             "max_files": ONLINE_MAX_FILES,
             "max_file_mb": ONLINE_MAX_FILE_MB,
         } if IS_ONLINE_MODE else None,
         "offline_url": OFFLINE_DOWNLOAD_URL,
-        "features": ["microsoft-markitdown", "rapidocr-onnx", "pdf-tools", "live-progress"],
+        "features": ["microsoft-markitdown", "rapidocr-onnx", "pdf-tools", "live-progress", "auto-updater"],
     }
+
+
+@app.get("/api/update-check")
+async def update_check():
+    if IS_ONLINE_MODE or sys.platform != "win32":
+        return {
+            "available": False,
+            "desktop_mode": False,
+            "current_version": APP_VERSION,
+        }
+
+    def _check():
+        rel = _fetch_latest_win_release(timeout=3.0)
+        if not rel:
+            return {
+                "available": False,
+                "desktop_mode": True,
+                "current_version": APP_VERSION,
+            }
+        tag = str(rel.get("tag_name") or "").strip()
+        latest_tuple = _parse_semver(tag)
+        current_tuple = _parse_semver(APP_VERSION)
+        latest_ver = ".".join(str(x) for x in latest_tuple)
+        mode = "portable" if _is_portable_runtime() else "installed"
+        target_asset = (
+            "Local-Folio-Windows-x64-Portable.zip"
+            if mode == "portable"
+            else "Local-Folio-Windows-x64-Setup.exe"
+        )
+        assets = {
+            str(a.get("name") or "").lower(): str(a.get("browser_download_url") or "")
+            for a in (rel.get("assets") or [])
+            if isinstance(a, dict)
+        }
+        has_target = target_asset.lower() in assets
+        has_sha = "sha256sums.txt" in assets
+        return {
+            "available": latest_tuple > current_tuple,
+            "desktop_mode": True,
+            "current_version": APP_VERSION,
+            "latest_version": latest_ver,
+            "tag": tag,
+            "mode": mode,
+            "asset_name": target_asset,
+            "release_url": str(rel.get("html_url") or f"{OFFLINE_DOWNLOAD_URL}/releases/tag/{tag}"),
+            "can_apply": bool(getattr(sys, "frozen", False)) and has_target and has_sha,
+            "sha256_available": has_sha,
+        }
+
+    try:
+        return await asyncio.to_thread(_check)
+    except Exception as exc:
+        return {
+            "available": False,
+            "desktop_mode": True,
+            "current_version": APP_VERSION,
+            "error": str(exc),
+        }
+
+
+@app.post("/api/apply-update")
+async def apply_update(job_id: Optional[str] = Form(None)):
+    if IS_ONLINE_MODE or sys.platform != "win32":
+        return JSONResponse(
+            status_code=403,
+            content={"error": "In-app auto-update is only available in Windows desktop mode."},
+        )
+    if not getattr(sys, "frozen", False):
+        return JSONResponse(
+            status_code=400,
+            content={"error": "In-app auto-update is only supported in the packaged Windows app (.exe)."},
+        )
+
+    def _apply():
+        _job_init(job_id, total=100, detail="Checking latest Windows release...")
+        rel = _fetch_latest_win_release(timeout=8.0)
+        if not rel:
+            raise ValueError("No published Windows release found on GitHub.")
+        tag = str(rel.get("tag_name") or "").strip()
+        latest_tuple = _parse_semver(tag)
+        if latest_tuple <= _parse_semver(APP_VERSION):
+            raise ValueError(f"Local-Folio v{APP_VERSION} is already up to date.")
+
+        mode = "portable" if _is_portable_runtime() else "installed"
+        target_asset = (
+            "Local-Folio-Windows-x64-Portable.zip"
+            if mode == "portable"
+            else "Local-Folio-Windows-x64-Setup.exe"
+        )
+        assets = {
+            str(a.get("name") or "").lower(): str(a.get("browser_download_url") or "")
+            for a in (rel.get("assets") or [])
+            if isinstance(a, dict)
+        }
+        asset_url = assets.get(target_asset.lower())
+        sha_url = assets.get("sha256sums.txt")
+        if not asset_url or not sha_url:
+            raise ValueError(f"Release {tag} is missing {target_asset} or SHA256SUMS.txt.")
+
+        update_dir = Path(tempfile.gettempdir()) / f"Local-Folio-Update-{tag}"
+        update_dir.mkdir(parents=True, exist_ok=True)
+        sha_path = update_dir / "SHA256SUMS.txt"
+        asset_path = update_dir / target_asset
+
+        _download_github_asset(sha_url, sha_path, None, "SHA256SUMS.txt")
+        expected_map = _parse_sha256sums(sha_path.read_text(encoding="utf-8", errors="replace"))
+        expected_hash = expected_map.get(target_asset.lower())
+        if not expected_hash:
+            raise ValueError(f"SHA256SUMS.txt does not contain an entry for {target_asset}.")
+
+        actual_hash = _download_github_asset(asset_url, asset_path, job_id, target_asset)
+        if actual_hash != expected_hash:
+            try:
+                asset_path.unlink(missing_ok=True)
+            except OSError:
+                pass
+            raise ValueError("Downloaded update failed SHA-256 integrity verification and was discarded.")
+
+        _job_finish(job_id, "done", f"Verified {target_asset}. Launching updater...")
+        _launch_windows_update(asset_path, mode=mode, app_dir=_resolve_app_dir())
+        return {
+            "status": "updating",
+            "tag": tag,
+            "mode": mode,
+            "asset": target_asset,
+            "sha256_verified": True,
+            "message": f"Verified {target_asset} (SHA-256). Restarting to apply update...",
+        }
+
+    try:
+        return await asyncio.to_thread(_apply)
+    except Exception as exc:
+        _job_finish(job_id, "error", str(exc))
+        return JSONResponse(status_code=500, content={"error": str(exc)})
 
 
 @app.get("/api/jobs/{job_id}")
