@@ -57,6 +57,10 @@
   - [x] **GPU-Only Progress Fill (`scaleX`) + Live Percentage:** progress bar menyapu di dalam tombol mengikuti polling `job_id` nyata (tanpa mengubah `width` agar 0 reflow & 0 CLS)
   - [x] **Completion Morph + Checkmark + Subtle Particle Burst:** saat selesai, tombol berubah hijau dengan animasi SVG checkmark (`stroke-dashoffset`) + 6 titik partikel CSS ringan (`transform` + `opacity`), lalu auto-reset ~1.8s
   - [x] **Zero Artificial Delay:** download/hasil langsung terpicu saat proses backend selesai; animasi sukses berjalan paralel (bukan menahan hasil) dan menghormati `prefers-reduced-motion`
+- [ ] **Interactive Visual Crop PDF di Live Preview (`local-folio.html`):**
+  - [ ] **Drag Handles Langsung pada Halaman Preview:** tampilkan kotak crop interaktif (8 *resize handles* sudut/sisi + drag kotak) langsung di atas halaman preview saat tool `Crop PDF` aktif
+  - [ ] **Sinkronisasi Dua Arah Real-Time:** saat user menggeser *handle* crop, input angka `Top` / `Right` / `Bottom` / `Left` (`#pdf-crop-top`, `#pdf-crop-right`, `#pdf-crop-bottom`, `#pdf-crop-left`) otomatis ikut berubah real-time sesuai unit aktif (`mm`, `pt`, `pct`), dan sebaliknya saat user mengetik angka
+  - [ ] **Performa & Tanpa Library Eksternal:** pointer-event drag murni di Vanilla JS + CSS `transform`/`inset` dengan `requestAnimationFrame` throttle agar tetap ringan dan tidak memicu re-render thumbnail berulang
 
 ---
 
