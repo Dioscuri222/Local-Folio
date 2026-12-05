@@ -645,6 +645,9 @@
             <input type="checkbox" class="auto-session-toggle w-3.5 h-3.5 accent-[var(--accent)] cursor-pointer" checked />
             <span>Auto New Session</span>
           </label>
+          <button id="ocr-export-md-btn" type="button" class="inline-flex items-center gap-1.5 min-h-[36px] px-3.5 text-xs font-semibold rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-strong)] text-[var(--ink-primary)] hover:border-[var(--accent)] hover:text-[var(--accent)]" title="Export all OCR results as a formatted Markdown (.md) document">
+            <i data-lucide="file-text" class="w-3.5 h-3.5"></i><span>Export All .MD</span>
+          </button>
           <button id="ocr-export-xlsx-btn" type="button" class="inline-flex items-center gap-1.5 min-h-[36px] px-3.5 text-xs font-semibold rounded-xl bg-[var(--bg-elevated)] border border-[var(--accent)] text-[var(--accent)] hover:bg-[var(--accent-soft)]" title="Export extracted tables/receipts as an Excel (.xlsx) workbook">
             <i data-lucide="table" class="w-3.5 h-3.5"></i><span>Export All .XLSX</span>
           </button>
@@ -703,8 +706,14 @@
             <span id="ocr-meta-badge" class="px-2 py-0.5 rounded-md bg-[var(--bg-panel)] border border-[var(--border-hairline)] text-[var(--accent)] font-mono">Ready</span>
           </div>
           <div class="flex items-center gap-2">
+            <button id="ocr-review-toggle-btn" type="button" class="hidden inline-flex items-center gap-1.5 min-h-[36px] px-3 text-xs font-semibold rounded-xl bg-[var(--bg-panel)] border border-[var(--border-hairline)] hover:border-[var(--accent)] text-[var(--ink-secondary)]" title="Highlight OCR lines with confidence below 80% for quick review">
+              <i data-lucide="alert-triangle" class="w-3.5 h-3.5 text-amber-500"></i><span id="ocr-review-toggle-label">Review (&lt;80%)</span>
+            </button>
             <button id="ocr-copy-btn" type="button" class="inline-flex items-center gap-1.5 min-h-[36px] px-3 text-xs font-medium rounded-xl bg-[var(--bg-panel)] border border-[var(--border-hairline)] hover:border-[var(--accent)] text-[var(--ink-primary)]">
               <i data-lucide="copy" class="w-3.5 h-3.5"></i><span>Copy Text</span>
+            </button>
+            <button id="ocr-download-md-btn" type="button" class="inline-flex items-center gap-1.5 min-h-[36px] px-3 text-xs font-semibold rounded-xl bg-[var(--bg-panel)] border border-[var(--border-strong)] text-[var(--ink-primary)] hover:border-[var(--accent)] hover:text-[var(--accent)]" title="Download formatted Markdown (.md) with headings and tables">
+              <i data-lucide="file-text" class="w-3.5 h-3.5"></i><span>.md</span>
             </button>
             <button id="ocr-download-xlsx-btn" type="button" class="inline-flex items-center gap-1.5 min-h-[36px] px-3.5 text-xs font-semibold rounded-xl bg-[var(--bg-panel)] border border-[var(--accent)] text-[var(--accent)] hover:bg-[var(--accent-soft)]" title="Download table/receipt as Excel (.xlsx)">
               <i data-lucide="table" class="w-3.5 h-3.5"></i><span>.xlsx</span>
@@ -714,8 +723,13 @@
             </button>
           </div>
         </div>
-        <div class="flex-grow p-4 bg-[var(--bg-canvas)]/50">
+        <div class="flex-grow p-4 bg-[var(--bg-canvas)]/50 flex flex-col gap-3">
+          <div id="ocr-lowconf-banner" class="hidden flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-xl bg-amber-500/10 border border-amber-500/40 text-xs text-[var(--ink-primary)]">
+            <span id="ocr-lowconf-banner-text" class="font-medium"></span>
+            <button id="ocr-lowconf-banner-btn" type="button" class="px-2.5 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 font-semibold text-amber-700 dark:text-amber-300">Highlight Lines</button>
+          </div>
           <textarea id="ocr-output-textarea" placeholder="Extracted text will appear here. Drop 10-20+ images at once and switch to Combined All to copy everything in one click..." class="w-full h-full min-h-[430px] p-4 rounded-xl bg-[var(--bg-panel)] border border-[var(--border-hairline)] font-mono text-xs text-[var(--ink-primary)] leading-relaxed resize-y"></textarea>
+          <div id="ocr-review-panel" class="hidden w-full min-h-[430px] max-h-[520px] overflow-y-auto p-3 rounded-xl bg-[var(--bg-panel)] border border-[var(--border-hairline)] font-mono text-xs space-y-1.5"></div>
         </div>
       </div>
     </div>
@@ -1458,6 +1472,13 @@
               </div>
               <input type="checkbox" id="opt-pdf-ocr" checked class="w-5 h-5 accent-[var(--accent)] cursor-pointer flex-shrink-0" />
             </div>
+            <div class="flex items-center justify-between gap-3 pt-2 border-t border-[var(--border-hairline)]">
+              <div>
+                <label for="opt-force-ocr" class="text-xs font-semibold text-[var(--ink-primary)] block">Force OCR (All PDF Pages &amp; DOCX/PPTX Images)</label>
+                <p class="text-[11px] text-[var(--ink-muted)] mt-0.5">Run RapidOCR on every PDF page and embedded Office images</p>
+              </div>
+              <input type="checkbox" id="opt-force-ocr" class="w-4 h-4 accent-[var(--accent)] cursor-pointer flex-shrink-0" />
+            </div>
             <div class="space-y-1 pt-2 border-t border-[var(--border-hairline)]">
               <label for="opt-ocr-lang" class="text-xs font-medium text-[var(--ink-secondary)] block">Browser Fallback OCR Language</label>
               <select id="opt-ocr-lang" class="w-full min-h-[38px] px-2.5 rounded-xl bg-[var(--bg-panel)] border border-[var(--border-hairline)] text-[var(--ink-primary)]">
@@ -1678,6 +1699,7 @@
       codeFence: '```',
       gfmTables: true,
       enablePdfOcr: true,
+      forcePdfOcr: false,
       ocrLang: 'eng+ind',
       llmBaseUrl: '',
       llmModel: '',
@@ -2082,6 +2104,7 @@
         else fd.append('file', item.file);
         fd.append('enable_frontmatter', String(settings.enableFrontmatter));
         fd.append('enable_ocr', String(settings.enablePdfOcr));
+        fd.append('force_ocr', String(settings.forcePdfOcr));
         if (jobId && !item.url) fd.append('job_id', jobId);
         if (settings.llmBaseUrl) fd.append('llm_base_url', settings.llmBaseUrl);
         if (settings.llmModel) fd.append('llm_model', settings.llmModel);
@@ -2397,6 +2420,7 @@
     let ocrQueue = [];
     let activeOcrId = null;
     let ocrViewMode = 'single'; // 'single' | 'combined'
+    let ocrReviewMode = false;
     let isOcrProcessing = false;
 
     const ocrDropZone = document.getElementById('ocr-drop-zone');
@@ -2415,6 +2439,12 @@
     const ocrModeSelect = document.getElementById('ocr-mode-select');
     const ocrSmartFixToggle = document.getElementById('ocr-smart-fix-toggle');
     const ocrOutputTextarea = document.getElementById('ocr-output-textarea');
+    const ocrReviewPanel = document.getElementById('ocr-review-panel');
+    const ocrReviewToggleBtn = document.getElementById('ocr-review-toggle-btn');
+    const ocrReviewToggleLabel = document.getElementById('ocr-review-toggle-label');
+    const ocrLowConfBanner = document.getElementById('ocr-lowconf-banner');
+    const ocrLowConfBannerText = document.getElementById('ocr-lowconf-banner-text');
+    const ocrLowConfBannerBtn = document.getElementById('ocr-lowconf-banner-btn');
     const ocrMetaBadge = document.getElementById('ocr-meta-badge');
     const ocrModeSingleBtn = document.getElementById('ocr-mode-single');
     const ocrModeCombinedBtn = document.getElementById('ocr-mode-combined');
@@ -2441,6 +2471,7 @@
         status: 'pending', // 'pending' | 'processing' | 'done' | 'error'
         text: '',
         tableRows: [],
+        linesMeta: [],
         errorMsg: '',
         lineCount: 0,
         confidence: 0,
@@ -2563,6 +2594,7 @@
               item.tableRows = Array.isArray(data.table_rows) && data.table_rows.length
                 ? data.table_rows
                 : (item.text ? item.text.split('\n').map(ln => ln.trim()).filter(Boolean).map(ln => ln.split(/\t+|\s{2,}/)) : []);
+              item.linesMeta = Array.isArray(data.lines_meta) ? data.lines_meta : [];
               item.lineCount = data.line_count || 0;
               item.confidence = data.avg_confidence || 0;
               item.rotation = data.rotation_applied || 0;
@@ -2671,6 +2703,105 @@
         .join('\n\n');
     }
 
+    function escapeMdCell(val) {
+      return String(val ?? '').replace(/\|/g, '\\|').replace(/\r?\n/g, ' ').trim();
+    }
+
+    function formatTableBlockAsMarkdown(rows) {
+      const clean = (rows || []).filter(r => Array.isArray(r) && r.some(c => String(c || '').trim()));
+      if (!clean.length) return '';
+      const multiColRows = clean.filter(r => r.length >= 2).length;
+      if (multiColRows < 2) {
+        return clean.map(r => r.join(' ')).join('\n');
+      }
+      const colCount = Math.max(...clean.map(r => r.length));
+      const padRow = r => {
+        const padded = r.map(escapeMdCell);
+        while (padded.length < colCount) padded.push('');
+        return `| ${padded.join(' | ')} |`;
+      };
+      const header = padRow(clean[0]);
+      const sep = `| ${Array(colCount).fill('---').join(' | ')} |`;
+      const body = clean.slice(1).map(padRow);
+      return [header, sep, ...body].join('\n');
+    }
+
+    function formatOcrItemAsMarkdown(item) {
+      const title = item?.file?.name || 'OCR Output';
+      const rows = Array.isArray(item?.tableRows) ? item.tableRows : [];
+      const hasPageMarkers = rows.some(r => r.length === 1 && /^---\s*Page\s+\d+\s*---$/i.test(String(r[0] || '').trim()));
+      if (rows.length && hasPageMarkers) {
+        const sections = [];
+        let currentHeading = '';
+        let currentRows = [];
+        const flush = () => {
+          const block = formatTableBlockAsMarkdown(currentRows);
+          if (currentHeading || block) {
+            sections.push(`${currentHeading ? `## ${currentHeading}\n\n` : ''}${block || '> [No text detected]'}`);
+          }
+          currentRows = [];
+        };
+        rows.forEach(r => {
+          const m = r.length === 1 && String(r[0] || '').trim().match(/^---\s*(Page\s+\d+)\s*---$/i);
+          if (m) {
+            flush();
+            currentHeading = m[1];
+          } else {
+            currentRows.push(r);
+          }
+        });
+        flush();
+        return `# ${title}\n\n${sections.join('\n\n')}`;
+      }
+      const body = rows.length ? formatTableBlockAsMarkdown(rows) : (item?.text || '> [No text detected]');
+      return `# ${title}\n\n${body}`;
+    }
+
+    function getCombinedOcrMarkdown() {
+      return ocrQueue
+        .filter(i => i.status === 'done')
+        .map(formatOcrItemAsMarkdown)
+        .join('\n\n---\n\n');
+    }
+
+    function renderOcrReviewPanel(activeItem) {
+      if (!ocrReviewPanel) return;
+      const meta = Array.isArray(activeItem?.linesMeta) ? activeItem.linesMeta : [];
+      if (!meta.length) {
+        ocrReviewPanel.innerHTML = '<div class="text-xs text-[var(--ink-muted)] p-2">Per-line confidence data is available when running RapidOCR via the local server.</div>';
+        return;
+      }
+      const frag = document.createDocumentFragment();
+      let lastPage = null;
+      meta.forEach(line => {
+        if (line.page && line.page !== lastPage) {
+          lastPage = line.page;
+          const hdr = document.createElement('div');
+          hdr.className = 'text-[11px] font-semibold text-[var(--ink-muted)] pt-2 pb-1 border-b border-[var(--border-hairline)]';
+          hdr.textContent = `Page ${line.page}`;
+          frag.appendChild(hdr);
+        }
+        const isLow = Number(line.confidence) < 80;
+        const row = document.createElement('div');
+        row.className = isLow
+          ? 'flex items-start justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-amber-500/15 border-l-2 border-amber-500 text-[var(--ink-primary)]'
+          : 'flex items-start justify-between gap-2 px-2.5 py-1 rounded-lg hover:bg-[var(--bg-elevated)]/60 text-[var(--ink-primary)]';
+        const txtSpan = document.createElement('span');
+        txtSpan.className = 'break-words flex-1';
+        txtSpan.textContent = line.text || '';
+        const badge = document.createElement('span');
+        badge.className = isLow
+          ? 'shrink-0 px-1.5 py-0.5 rounded text-[10px] font-semibold bg-amber-500/25 text-amber-800 dark:text-amber-200'
+          : 'shrink-0 px-1.5 py-0.5 rounded text-[10px] text-[var(--ink-muted)] bg-[var(--bg-elevated)]';
+        badge.textContent = `${Number(line.confidence).toFixed(1)}%`;
+        row.appendChild(txtSpan);
+        row.appendChild(badge);
+        frag.appendChild(row);
+      });
+      ocrReviewPanel.innerHTML = '';
+      ocrReviewPanel.appendChild(frag);
+    }
+
     function updateOcrUI() {
       const hasItems = ocrQueue.length > 0;
       ocrBatchBar.classList.toggle('hidden', !hasItems);
@@ -2749,6 +2880,10 @@
       if (!activeItem) {
         ocrPreviewCard.classList.add('hidden');
         ocrOutputTextarea.value = '';
+        ocrOutputTextarea.classList.remove('hidden');
+        if (ocrReviewPanel) ocrReviewPanel.classList.add('hidden');
+        if (ocrReviewToggleBtn) ocrReviewToggleBtn.classList.add('hidden');
+        if (ocrLowConfBanner) ocrLowConfBanner.classList.add('hidden');
         ocrMetaBadge.textContent = 'Ready';
         refreshIcons();
         return;
@@ -2766,19 +2901,62 @@
       if (ocrViewMode === 'combined') {
         const combined = getCombinedOcrText();
         ocrOutputTextarea.value = combined || (isOcrProcessing ? 'Processing batch OCR...' : '');
+        ocrOutputTextarea.classList.remove('hidden');
+        if (ocrReviewPanel) ocrReviewPanel.classList.add('hidden');
+        if (ocrReviewToggleBtn) ocrReviewToggleBtn.classList.add('hidden');
+        if (ocrLowConfBanner) ocrLowConfBanner.classList.add('hidden');
         ocrMetaBadge.textContent = `${doneCount}/${ocrQueue.length} combined`;
       } else {
+        const linesMeta = Array.isArray(activeItem.linesMeta) ? activeItem.linesMeta : [];
+        const lowConfCount = linesMeta.filter(l => Number(l.confidence) < 80).length;
+        const canReview = activeItem.status === 'done' && linesMeta.length > 0;
+        if (ocrReviewToggleBtn) {
+          ocrReviewToggleBtn.classList.toggle('hidden', !canReview);
+          ocrReviewToggleBtn.classList.toggle('border-amber-500', ocrReviewMode && canReview);
+          ocrReviewToggleBtn.classList.toggle('bg-amber-500/15', ocrReviewMode && canReview);
+        }
+        if (ocrReviewToggleLabel) {
+          ocrReviewToggleLabel.textContent = ocrReviewMode
+            ? 'Back to Text'
+            : (lowConfCount > 0 ? `Review (${lowConfCount} <80%)` : 'Review Confidence');
+        }
+        if (ocrLowConfBanner) {
+          const showBanner = canReview && lowConfCount > 0;
+          ocrLowConfBanner.classList.toggle('hidden', !showBanner);
+          if (showBanner && ocrLowConfBannerText) {
+            ocrLowConfBannerText.textContent = `${lowConfCount} of ${linesMeta.length} line(s) scored below 80% confidence.`;
+          }
+          if (ocrLowConfBannerBtn) {
+            ocrLowConfBannerBtn.textContent = ocrReviewMode ? 'Show Editable Text' : 'Highlight Lines';
+          }
+        }
         if (activeItem.status === 'done') {
           ocrOutputTextarea.value = activeItem.text || '(No text detected)';
           ocrMetaBadge.textContent = `${activeItem.lineCount} lines • ${activeItem.confidence}% • rot ${activeItem.rotation}°`;
+          if (ocrReviewMode && canReview) {
+            ocrOutputTextarea.classList.add('hidden');
+            if (ocrReviewPanel) {
+              renderOcrReviewPanel(activeItem);
+              ocrReviewPanel.classList.remove('hidden');
+            }
+          } else {
+            ocrOutputTextarea.classList.remove('hidden');
+            if (ocrReviewPanel) ocrReviewPanel.classList.add('hidden');
+          }
         } else if (activeItem.status === 'processing') {
           ocrOutputTextarea.value = 'Extracting text locally with RapidOCR...';
+          ocrOutputTextarea.classList.remove('hidden');
+          if (ocrReviewPanel) ocrReviewPanel.classList.add('hidden');
           ocrMetaBadge.textContent = 'Running RapidOCR...';
         } else if (activeItem.status === 'error') {
           ocrOutputTextarea.value = `Error: ${activeItem.errorMsg}`;
+          ocrOutputTextarea.classList.remove('hidden');
+          if (ocrReviewPanel) ocrReviewPanel.classList.add('hidden');
           ocrMetaBadge.textContent = 'Error';
         } else {
           ocrOutputTextarea.value = 'Queued for OCR...';
+          ocrOutputTextarea.classList.remove('hidden');
+          if (ocrReviewPanel) ocrReviewPanel.classList.add('hidden');
           ocrMetaBadge.textContent = 'Queued';
         }
       }
@@ -5306,6 +5484,41 @@
         updateOcrUI();
         showToast('Started new OCR session', 'info');
       });
+      document.getElementById('ocr-export-md-btn')?.addEventListener('click', () => {
+        const done = ocrQueue.filter(i => i.status === 'done');
+        if (!done.length) { showToast('No completed OCR files to export', 'warning'); return; }
+        const md = getCombinedOcrMarkdown();
+        triggerBlobDownload(
+          new Blob([md], { type: 'text/markdown;charset=utf-8' }),
+          `local-folio_ocr_batch_${Date.now()}.md`
+        );
+        showToast(`Exported ${done.length} OCR file(s) as .MD`, 'success');
+      });
+      document.getElementById('ocr-download-md-btn')?.addEventListener('click', () => {
+        const done = ocrQueue.filter(i => i.status === 'done');
+        if (!done.length) { showToast('Run OCR on an image or PDF first', 'warning'); return; }
+        if (ocrViewMode === 'combined' && done.length > 1) {
+          triggerBlobDownload(
+            new Blob([getCombinedOcrMarkdown()], { type: 'text/markdown;charset=utf-8' }),
+            `local-folio_ocr_combined_${Date.now()}.md`
+          );
+          showToast(`Exported ${done.length} OCR file(s) as .MD`, 'success');
+          return;
+        }
+        const activeItem = ocrQueue.find(i => i.id === activeOcrId && i.status === 'done') || done[0];
+        const stem = (activeItem.file.name || 'ocr_output').replace(/\.[^/.]+$/, '');
+        triggerBlobDownload(
+          new Blob([formatOcrItemAsMarkdown(activeItem)], { type: 'text/markdown;charset=utf-8' }),
+          `${stem}.md`
+        );
+        showToast(`Exported ${stem}.md`, 'success');
+      });
+      const toggleOcrReview = () => {
+        ocrReviewMode = !ocrReviewMode;
+        updateOcrUI();
+      };
+      ocrReviewToggleBtn?.addEventListener('click', toggleOcrReview);
+      ocrLowConfBannerBtn?.addEventListener('click', toggleOcrReview);
       document.getElementById('ocr-export-xlsx-btn')?.addEventListener('click', () => {
         const done = ocrQueue.filter(i => i.status === 'done');
         if (!done.length) { showToast('No completed OCR files to export', 'warning'); return; }
@@ -5463,6 +5676,7 @@
         settings.codeFence = document.getElementById('opt-code-fence').value;
         settings.gfmTables = document.getElementById('opt-gfm-tables').checked;
         settings.enablePdfOcr = document.getElementById('opt-pdf-ocr').checked;
+        settings.forcePdfOcr = Boolean(document.getElementById('opt-force-ocr')?.checked);
         settings.ocrLang = document.getElementById('opt-ocr-lang').value;
         settings.llmBaseUrl = document.getElementById('opt-llm-base-url').value.trim();
         settings.llmModel = document.getElementById('opt-llm-model').value.trim();
