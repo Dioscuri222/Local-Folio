@@ -1344,11 +1344,21 @@ async def pdf_from_images(
     def _add_image_page(doc, img_bytes: bytes):
         import pymupdf
 
-        im = ImageOps.exif_transpose(Image.open(io.BytesIO(img_bytes))).convert("RGB")
-        iw, ih = im.size
-        buf = io.BytesIO()
-        im.save(buf, format="JPEG", quality=92)
-        clean_bytes = buf.getvalue()
+        with Image.open(io.BytesIO(img_bytes)) as im:
+            fmt = (im.format or "").upper()
+            exif_orient = im.getexif().get(274, 1)
+            if fmt in {"JPEG", "PNG"} and exif_orient == 1:
+                # Preserve exact original JPEG/PNG stream without lossy re-encoding
+                iw, ih = im.size
+                clean_bytes = img_bytes
+            else:
+                fixed = ImageOps.exif_transpose(im)
+                if fixed.mode not in ("RGB", "RGBA", "L", "LA"):
+                    fixed = fixed.convert("RGBA" if "A" in fixed.getbands() else "RGB")
+                iw, ih = fixed.size
+                buf = io.BytesIO()
+                fixed.save(buf, format="PNG")
+                clean_bytes = buf.getvalue()
 
         # Margin in PDF points (1 mm = 72 / 25.4 pt)
         margin_pt = 0.0 if margin == "none" else (28.35 if margin == "small" else 70.87)  # 0mm / 10mm / 25mm
