@@ -606,7 +606,16 @@
           Drop 1 or dozens of photos/scanned PDFs anywhere on this tab to extract clean text locally using RapidOCR with automatic rotation detection.
         </p>
       </div>
-      <div class="flex items-center gap-2">
+      <div class="flex flex-wrap items-center gap-2">
+        <label for="ocr-mode-select" class="text-xs text-[var(--ink-muted)]">Mode:</label>
+        <select id="ocr-mode-select" class="min-h-[38px] px-3 text-xs rounded-xl bg-[var(--bg-panel)] border border-[var(--border-strong)] text-[var(--ink-primary)]" title="Choose Screenshot / Dark Mode for small UI/code screenshots">
+          <option value="document">Document / Photo</option>
+          <option value="screenshot">Screenshot / Dark Mode / Code</option>
+        </select>
+        <label class="inline-flex items-center gap-1.5 min-h-[38px] px-3 text-xs font-medium rounded-xl bg-[var(--bg-panel)] border border-[var(--border-strong)] text-[var(--ink-secondary)] hover:border-[var(--accent)] cursor-pointer select-none" title="Optionally fix OCR typos and broken punctuation using your local Ollama LLM">
+          <input id="ocr-smart-fix-toggle" type="checkbox" class="w-3.5 h-3.5 accent-[var(--accent)] cursor-pointer" />
+          <span>Smart Fix (Ollama)</span>
+        </label>
         <label for="ocr-rotate-select" class="text-xs text-[var(--ink-muted)]">Orientation:</label>
         <select id="ocr-rotate-select" class="min-h-[38px] px-3 text-xs rounded-xl bg-[var(--bg-panel)] border border-[var(--border-strong)] text-[var(--ink-primary)]">
           <option value="auto">Auto-Detect (0/90/180/270°)</option>
@@ -1811,13 +1820,22 @@
       const i = Math.floor(Math.log(bytes) / Math.log(k));
       return parseFloat((bytes / Math.pow(k, i)).toFixed(1)) + ' ' + sizes[i];
     }
+    function formatLocalFolioFilename(filename) {
+      const clean = String(filename || 'download').trim() || 'download';
+      if (clean.toLowerCase().includes('local-folio')) return clean;
+      const dot = clean.lastIndexOf('.');
+      if (dot > 0) return `${clean.slice(0, dot)}_local-folio${clean.slice(dot)}`;
+      return `${clean}_local-folio`;
+    }
     function triggerBlobDownload(blob, filename) {
+      const finalName = formatLocalFolioFilename(filename);
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = filename;
+      a.download = finalName;
       a.click();
       setTimeout(() => URL.revokeObjectURL(url), 15000);
+      return finalName;
     }
     function copyToClipboard(text) {
       if (navigator.clipboard && window.isSecureContext) {
@@ -2381,6 +2399,8 @@
     const ocrPreviewImg = document.getElementById('ocr-preview-img');
     const ocrFileLabel = document.getElementById('ocr-file-label');
     const ocrRotateSelect = document.getElementById('ocr-rotate-select');
+    const ocrModeSelect = document.getElementById('ocr-mode-select');
+    const ocrSmartFixToggle = document.getElementById('ocr-smart-fix-toggle');
     const ocrOutputTextarea = document.getElementById('ocr-output-textarea');
     const ocrMetaBadge = document.getElementById('ocr-meta-badge');
     const ocrModeSingleBtn = document.getElementById('ocr-mode-single');
@@ -2515,10 +2535,16 @@
               const fd = new FormData();
               fd.append('file', item.file);
               fd.append('rotate', ocrRotateSelect.value);
+              fd.append('ocr_mode', ocrModeSelect ? ocrModeSelect.value : 'document');
+              fd.append('smart_fix', ocrSmartFixToggle && ocrSmartFixToggle.checked ? 'true' : 'false');
               fd.append('job_id', jobId);
               const res = await fetch(`${API_BASE}/api/ocr`, { method: 'POST', body: fd, signal: activeAbortController.signal });
               const data = await res.json();
               if (!res.ok || data.error) throw new Error(data.error || `OCR failed (${res.status})`);
+
+              if (ocrSmartFixToggle && ocrSmartFixToggle.checked && data.smart_fix_applied === false && data.smart_fix_note) {
+                showToast(`Smart Fix skipped: ${data.smart_fix_note}`, 'warning');
+              }
 
               item.text = data.text || '';
               item.tableRows = Array.isArray(data.table_rows) && data.table_rows.length
@@ -4120,8 +4146,8 @@
 
       const stem = (files[0]?.name || 'document').replace(/\.[^/.]+$/, '');
       const downloadBlob = (blob, filename) => {
-        triggerBlobDownload(blob, filename);
-        return { blob, filename };
+        const finalName = triggerBlobDownload(blob, filename);
+        return { blob, filename: finalName };
       };
 
       if (toolId === 'merge') {
@@ -4386,11 +4412,7 @@
               const zip = new JSZip();
               outputs.forEach(o => zip.file(o.filename, o.blob));
               const zipBlob = await zip.generateAsync({ type: 'blob' });
-              const zipName = `local-folio_${activePdfTool}_batch_${outputs.length}-files.zip`;
-              const a = document.createElement('a');
-              a.href = URL.createObjectURL(zipBlob);
-              a.download = zipName;
-              a.click();
+              const zipName = triggerBlobDownload(zipBlob, `local-folio_${activePdfTool}_batch_${outputs.length}-files.zip`);
               pdfResultInfo.textContent = `Downloaded ${zipName} (${outputs.length} files)`;
               showToast(`Batch done: ${outputs.length} files saved as .ZIP`, 'success');
             } else if (outputs[0]) {
@@ -5230,10 +5252,7 @@
         if (!done.length) return;
         const zip = new JSZip();
         done.forEach((it, idx) => zip.file((it.file.name.replace(/[^a-zA-Z0-9._-]/g, '_').replace(/\.[^/.]+$/, '') || `file_${idx+1}`) + '.md', it.markdown));
-        const a = document.createElement('a');
-        a.href = URL.createObjectURL(await zip.generateAsync({ type: 'blob' }));
-        a.download = `local-folio_markdown_${Date.now()}.zip`;
-        a.click();
+        triggerBlobDownload(await zip.generateAsync({ type: 'blob' }), `local-folio_markdown_${Date.now()}.zip`);
       });
       document.getElementById('copy-md-btn').addEventListener('click', () => {
         const it = fileQueue.find(i => i.id === activeFileId);
@@ -5242,10 +5261,10 @@
       document.getElementById('download-single-btn').addEventListener('click', () => {
         const it = fileQueue.find(i => i.id === activeFileId);
         if (!it?.markdown) return;
-        const a = document.createElement('a');
-        a.href = URL.createObjectURL(new Blob([it.markdown], { type: 'text/markdown;charset=utf-8' }));
-        a.download = (it.file.name.replace(/\.[^/.]+$/, '') || 'output') + '.md';
-        a.click();
+        triggerBlobDownload(
+          new Blob([it.markdown], { type: 'text/markdown;charset=utf-8' }),
+          (it.file.name.replace(/\.[^/.]+$/, '') || 'output') + '.md'
+        );
       });
       document.getElementById('toggle-wrap-btn').addEventListener('click', () => { lineWrap = !lineWrap; markdownTextarea.style.whiteSpace = lineWrap ? 'pre-wrap' : 'pre'; });
       tabRawBtn.addEventListener('click', () => { activeTab = 'raw'; renderInspector(); });
@@ -5317,10 +5336,7 @@
           zip.file(`${base}.txt`, it.text || '');
         });
         zip.file('_ALL_COMBINED.txt', getCombinedOcrText());
-        const a = document.createElement('a');
-        a.href = URL.createObjectURL(await zip.generateAsync({ type: 'blob' }));
-        a.download = `local-folio_ocr_batch_${Date.now()}.zip`;
-        a.click();
+        triggerBlobDownload(await zip.generateAsync({ type: 'blob' }), `local-folio_ocr_batch_${Date.now()}.zip`);
         showToast(`Exported ${done.length} OCR text files as .ZIP`, 'success');
       });
       document.getElementById('ocr-copy-btn').addEventListener('click', () => {
@@ -5332,10 +5348,7 @@
         const filename = ocrViewMode === 'combined'
           ? `local-folio_ocr_combined_${Date.now()}.txt`
           : (((activeItem?.file.name || 'ocr_output').replace(/\.[^/.]+$/, '')) + '.txt');
-        const a = document.createElement('a');
-        a.href = URL.createObjectURL(new Blob([ocrOutputTextarea.value], { type: 'text/plain;charset=utf-8' }));
-        a.download = filename;
-        a.click();
+        triggerBlobDownload(new Blob([ocrOutputTextarea.value], { type: 'text/plain;charset=utf-8' }), filename);
       });
 
       // PDF Toolkit view (iLovePDF Directory + Focused Workspace)
