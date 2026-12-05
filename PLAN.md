@@ -48,6 +48,11 @@
 ## 3. UI & Performa Web (`local-folio.html`)
 
 - [x] **Turunkan CLS (`0.18` → `< 0.10`)** — optimasi *font swap* (`display=optional` + metric-matched `@font-face` fallback `Cormorant Fallback`/`Outfit Fallback`), critical pre-Tailwind CSS (`.hidden`, `i[data-lucide]`, `header min-height`), sinkronisasi awal `#online-mode-banner` & tema gelap sebelum first paint *(perlu verifikasi skor akhir di Chrome DevTools / Lighthouse)*
+- [ ] **Micro-Interaction Tombol Aksi PDF (`#pdf-run-btn` — Progress Sweep & Completion Morph):**
+  - [ ] **Zero-Dependency (Pure CSS + Inline SVG + Vanilla JS):** tanpa `framer-motion`/`gsap` agar tidak menambah beban CDN atau INP
+  - [ ] **GPU-Only Progress Fill (`scaleX`) + Live Percentage:** progress bar menyapu di dalam tombol mengikuti polling `job_id` nyata (tanpa mengubah `width` agar 0 reflow & 0 CLS)
+  - [ ] **Completion Morph + Checkmark + Subtle Particle Burst:** saat selesai, tombol berubah hijau dengan animasi SVG checkmark (`stroke-dashoffset`) + 4–6 titik partikel CSS ringan (`transform` + `opacity`), lalu auto-reset ~1.8s
+  - [ ] **Zero Artificial Delay:** download langsung terpicu saat proses backend selesai; animasi sukses berjalan paralel (bukan menahan download) dan menghormati `prefers-reduced-motion`
 
 ---
 
