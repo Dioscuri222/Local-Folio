@@ -17,8 +17,13 @@
   - [ ] `POST /api/apply-update` (unduh `Setup.exe` / `Portable.zip` + verifikasi `SHA256SUMS.txt`)
   - [ ] Eksekusi update tanpa browser (`Setup.exe /SILENT /CLOSEAPPLICATIONS` untuk Installed, script PowerShell `%TEMP%` untuk Portable)
   - [ ] Banner UI *"Update tersedia — Update Now"* di `local-folio.html`
-- [ ] **Pemangkasan Ukuran `.exe` (`local_folio.spec` / clean `.venv`):**
-  - [ ] Tambahkan `pyarrow`, `hf_xet`, `datasets`, `speech_recognition`, `pydub` ke `excludes` (potensi hemat ~130+ MB)
+- [x] **Pemangkasan Ukuran `.exe` (`local_folio.spec` / clean `.venv`):**
+  - [x] Exclude `speech_recognition`, `pydub` (`294f255`)
+  - [x] Tambahkan `pyarrow`, `hf_xet`, `datasets` ke `excludes` di `local_folio.spec` (terverifikasi: `0` folder bloat di `dist/Local-Folio/_internal`; `Portable.zip` `236 MB`, `Setup.exe` `192.3 MB`)
+  - [x] Tambahkan Windows PE Version Metadata (`FileVersion`, `ProductName`, `FileDescription`) di `local_folio.spec` + sinkron `--version` dari `build_exe.py`
+- [ ] **Publikasi Perdana ke GitHub Releases (Installer + Portable):**
+  - [x] Verifikasi build lokal `python build_exe.py --mode all --version 1.0.0` (`Setup.exe` `192.3 MB`, `Portable.zip` `236 MB`, `SHA256SUMS.txt`)
+  - [ ] Push tag `win-v1.0.0` (atau jalankan `workflow_dispatch` di `.github/workflows/windows-release.yml`) untuk rilis otomatis `Setup.exe`, `Portable.zip`, dan `SHA256SUMS.txt` ke GitHub Releases
 
 ---
 
@@ -39,7 +44,6 @@
 ## 3. UI & Performa Web (`local-folio.html`)
 
 - [ ] **Turunkan CLS (`0.18` → `< 0.10`)** — kurangi *layout shift* akibat *font swap* (`Cormorant Garamond` / `Outfit`), injeksi CSS Tailwind CDN, dan reservasi ukuran ikon/banner
-- [ ] **Implementasi Desain Bento UX Layout** — referensi desain sudah tersedia di `C:\AI\localfolio.figcraft` (belum diimplementasikan ke HTML)
 
 ---
 
