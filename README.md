@@ -10,7 +10,7 @@
 
 - **Problem:** Most online PDF and OCR tools cap batch uploads (often 2-3 files), require uploading sensitive documents to third-party servers, and fail on scanned PDFs or rotated phone photos of screens and documents.
 - **Solution:** Local-Folio runs completely on your own machine (`http://127.0.0.1:8765`) with a built-in **Global Feature Search (`Ctrl+K` or magnifying glass icon)** and **Live Per-Page Progress Monitor with Cancel**, combining three local workflows in one interface:
-  1. **MarkItDown Converter** - Unlimited batch conversion for PDF, DOCX, PPTX, XLSX/CSV, HTML, EPUB, ZIP, Audio, and Web/YouTube URLs, with automatic local RapidOCR fallback for scanned PDFs.
+  1. **MarkItDown Converter** - Unlimited batch conversion for PDF, DOCX, PPTX, XLSX/CSV, HTML, EPUB, ZIP, and Web/YouTube URLs *(requires internet for Web/YouTube URLs)*, with automatic local RapidOCR fallback for scanned PDFs.
   2. **Local Batch Image & PDF OCR** - Offline batch text extraction from `.jpg`, `.jpeg`, `.png`, `.webp`, `.bmp`, and scanned `.pdf` using RapidOCR (ONNX) with smart auto-orientation (`0° / 90° / 180° / 270°`), combined view, and `.ZIP` export.
   3. **Local PDF Toolkit (29 Tools)** - Organize (Merge, Split, Remove Pages, Organize with thumbnails, Rotate, Crop), Optimize (Compress, Repair, Smart Hybrid OCR PDF, PDF to PDF/A), Convert (PDF <-> Word, PowerPoint, Excel, JPG/PNG, Markdown, HTML/URL to PDF), Edit & Review (Watermark, Page Numbers, Sign PDF, Compare PDF), Security (Protect, Unlock, Permanent Redact), and AI & Workflows (AI Summarizer via local/cloud LLM, Custom Multi-Step Workflow Builder).
 

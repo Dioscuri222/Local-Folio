@@ -803,6 +803,9 @@ async def cancel_job(job_id: str):
 # Tab 1: Microsoft MarkItDown + RapidOCR Fallback
 # ─────────────────────────────────────────────────────────────────────────────
 
+UNSUPPORTED_AUDIO_EXTENSIONS = {".mp3", ".wav", ".m4a", ".flac", ".ogg", ".aac", ".wma"}
+
+
 @app.post("/api/convert")
 async def convert_file(
     file: UploadFile = File(...),
@@ -815,6 +818,11 @@ async def convert_file(
 ):
     filename = file.filename or "untitled"
     ext = Path(filename).suffix.lower()
+    if ext in UNSUPPORTED_AUDIO_EXTENSIONS:
+        return JSONResponse(
+            status_code=400,
+            content={"error": f"Audio files ({ext}) are not supported. Local-Folio is a 100% offline document & PDF suite."},
+        )
     content_type = file.content_type or ""
     tmp_dir_obj = tempfile.TemporaryDirectory()
     tmp_path = Path(tmp_dir_obj.name) / f"input{ext}"

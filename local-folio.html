@@ -453,7 +453,7 @@
       <h2 id="upload-heading" class="sr-only">Document Upload Area</h2>
 
       <div id="drop-zone" role="button" tabindex="0" aria-label="Drop files anywhere or press Enter to browse" class="card-elevated border-2 border-dashed border-[var(--border-strong)] hover:border-[var(--accent)] rounded-2xl bg-[var(--bg-panel)] p-8 sm:p-11 text-center transition-colors duration-200 cursor-pointer">
-        <input type="file" id="file-input" multiple class="hidden" accept=".pdf,.docx,.pptx,.xlsx,.xls,.csv,.html,.htm,.json,.xml,.txt,.md,.markdown,.epub,.zip,.png,.jpg,.jpeg,.webp,.gif,.mp3,.wav,.m4a,.svg,.js,.ts,.py,.css" />
+        <input type="file" id="file-input" multiple class="hidden" accept=".pdf,.docx,.pptx,.xlsx,.xls,.csv,.html,.htm,.json,.xml,.txt,.md,.markdown,.epub,.zip,.png,.jpg,.jpeg,.webp,.gif,.svg,.js,.ts,.py,.css" />
 
         <div id="drop-zone-hero" class="max-w-lg mx-auto space-y-5 pointer-events-none">
           <div class="mx-auto w-14 h-14 rounded-2xl bg-[var(--bg-elevated)] border border-[var(--border-hairline)] flex items-center justify-center text-[var(--accent)]">
@@ -472,7 +472,7 @@
             <span class="px-2.5 py-1 text-xs rounded-lg bg-[var(--bg-elevated)] text-[var(--ink-secondary)] border border-[var(--border-hairline)]">DOCX / PPTX</span>
             <span class="px-2.5 py-1 text-xs rounded-lg bg-[var(--bg-elevated)] text-[var(--ink-secondary)] border border-[var(--border-hairline)]">XLSX / CSV</span>
             <span class="px-2.5 py-1 text-xs rounded-lg bg-[var(--bg-elevated)] text-[var(--ink-secondary)] border border-[var(--border-hairline)]">HTML / URL</span>
-            <span class="px-2.5 py-1 text-xs rounded-lg bg-[var(--bg-elevated)] text-[var(--ink-secondary)] border border-[var(--border-hairline)]">EPUB / Audio / Code</span>
+            <span class="px-2.5 py-1 text-xs rounded-lg bg-[var(--bg-elevated)] text-[var(--ink-secondary)] border border-[var(--border-hairline)]">EPUB / Code</span>
           </div>
         </div>
 
@@ -493,13 +493,17 @@
       <form id="url-convert-form" class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 p-2 rounded-2xl bg-[var(--bg-panel)] border border-[var(--border-hairline)]">
         <div class="relative flex-grow min-w-0">
           <i data-lucide="link" class="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-[var(--ink-muted)] pointer-events-none"></i>
-          <input type="url" id="url-input" placeholder="Paste web page or YouTube URL..." class="w-full min-h-[42px] md:min-h-[38px] pl-9 pr-3 text-sm rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-hairline)] text-[var(--ink-primary)] placeholder-[var(--ink-muted)]" />
+          <input type="url" id="url-input" placeholder="Paste web page or YouTube URL (if you have internet)..." class="w-full min-h-[42px] md:min-h-[38px] pl-9 pr-3 text-sm rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-hairline)] text-[var(--ink-primary)] placeholder-[var(--ink-muted)]" />
         </div>
         <button id="convert-url-btn" type="submit" class="inline-flex items-center justify-center gap-2 min-h-[42px] md:min-h-[38px] px-5 text-xs font-semibold rounded-xl bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg)] transition-colors flex-shrink-0">
           <i data-lucide="globe" class="w-4 h-4"></i>
           <span>Extract URL</span>
         </button>
       </form>
+      <p class="text-[11px] text-[var(--ink-muted)] px-1 flex items-center gap-1.5">
+        <i data-lucide="wifi" class="w-3.5 h-3.5 text-[var(--accent)]"></i>
+        <span>Web &amp; YouTube URL extraction requires an active internet connection (file conversions stay 100% offline).</span>
+      </p>
     </section>
 
     <section id="batch-control-bar" class="hidden w-full bg-[var(--bg-panel)] border border-[var(--border-hairline)] rounded-2xl p-4 space-y-3">
@@ -2125,9 +2129,18 @@
 
     function addFilesToQueue(files) {
       if (!files || !files.length) return;
+      const audioRe = /\.(mp3|wav|m4a|flac|ogg|aac|wma)$/i;
+      const incoming = Array.from(files);
+      const validFiles = incoming.filter(f => !audioRe.test(f.name || ''));
+      const rejectedCount = incoming.length - validFiles.length;
+      if (rejectedCount > 0) {
+        showToast(`Skipped ${rejectedCount} audio file(s): audio formats are not supported in this offline document suite.`, 'warning');
+      }
+      if (!validFiles.length) return;
+
       const isBatchCompleted = fileQueue.length > 0 && !isProcessing && fileQueue.every(i => i.status === 'done' || i.status === 'error');
       const startedNew = settings.autoNewSession && isBatchCompleted;
-      const allowedFiles = enforceOnlineLimits(files, startedNew ? 0 : fileQueue.length);
+      const allowedFiles = enforceOnlineLimits(validFiles, startedNew ? 0 : fileQueue.length);
       if (!allowedFiles) return;
       if (startedNew) {
         fileQueue = [];
