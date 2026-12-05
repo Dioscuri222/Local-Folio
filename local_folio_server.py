@@ -1,5 +1,8 @@
+from __future__ import annotations
+
 import asyncio
 import hashlib
+import importlib
 import io
 import ipaddress
 import json
@@ -14,29 +17,49 @@ import time
 import urllib.error
 import urllib.request
 import zipfile
+from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 from urllib.parse import urlparse
 
-import numpy as np
-import pypdfium2 as pdfium
 from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
-from markitdown import MarkItDown
-from PIL import Image, ImageOps
-from pypdf import PdfReader, PdfWriter
 
-try:
-    from rapidocr_onnxruntime import RapidOCR
 
-    _RAPIDOCR_V1 = True
-except ImportError:
-    from rapidocr import RapidOCR  # type: ignore
+class _LazyModule:
+    """Defer heavy library imports until first runtime access so Uvicorn boots in <1s."""
 
-    _RAPIDOCR_V1 = False
+    def __init__(self, module_name: str, attr_name: Optional[str] = None) -> None:
+        self._module_name = module_name
+        self._attr_name = attr_name
+        self._target: Any = None
+        self._lock = threading.Lock()
+
+    def _load(self) -> Any:
+        if self._target is None:
+            with self._lock:
+                if self._target is None:
+                    mod = importlib.import_module(self._module_name)
+                    self._target = getattr(mod, self._attr_name) if self._attr_name else mod
+        return self._target
+
+    def __getattr__(self, item: str) -> Any:
+        return getattr(self._load(), item)
+
+    def __call__(self, *args: Any, **kwargs: Any) -> Any:
+        return self._load()(*args, **kwargs)
+
+
+np = _LazyModule("numpy")
+pdfium = _LazyModule("pypdfium2")
+MarkItDown = _LazyModule("markitdown", "MarkItDown")
+Image = _LazyModule("PIL.Image")
+ImageOps = _LazyModule("PIL.ImageOps")
+PdfReader = _LazyModule("pypdf", "PdfReader")
+PdfWriter = _LazyModule("pypdf", "PdfWriter")
 
 def _resolve_resource_dir() -> Path:
     """Resolve bundled resource directory for both source runs and PyInstaller frozen builds."""
@@ -245,7 +268,21 @@ OFFLINE_DOWNLOAD_URL = os.environ.get(
     "FOLIO_OFFLINE_URL", "https://github.com/Dioscuri222/Local-Folio"
 )
 
-app = FastAPI(title="Local-Folio — Local PDF, OCR & Markdown Suite")
+@asynccontextmanager
+async def _lifespan(_app: FastAPI):
+    def _prewarm() -> None:
+        time.sleep(0.35)
+        for mod_name in ("PIL.Image", "pymupdf", "pypdf", "markitdown"):
+            try:
+                importlib.import_module(mod_name)
+            except Exception:
+                pass
+
+    threading.Thread(target=_prewarm, daemon=True).start()
+    yield
+
+
+app = FastAPI(title="Local-Folio — Local PDF, OCR & Markdown Suite", lifespan=_lifespan)
 
 _server_port = os.environ.get("PORT", "8765").strip()
 _allowed_origins = [
@@ -440,12 +477,12 @@ def _job_finish(job_id: Optional[str], status: str, detail: str) -> None:
             job["updated_at"] = time.time()
 
 # Lazy thread-safe singleton for RapidOCR (auto-accelerates on CUDA / DirectML GPU when available)
-_ocr_engine: Optional[RapidOCR] = None
+_ocr_engine: Any = None
 _ocr_lock = threading.Lock()
 _ocr_infer_lock = threading.Lock()
 
 
-def get_ocr_engine() -> RapidOCR:
+def get_ocr_engine():
     global _ocr_engine
     if _ocr_engine is not None:
         return _ocr_engine
@@ -453,6 +490,15 @@ def get_ocr_engine() -> RapidOCR:
     with _ocr_lock:
         if _ocr_engine is not None:
             return _ocr_engine
+
+        try:
+            from rapidocr_onnxruntime import RapidOCR
+
+            rapidocr_v1 = True
+        except ImportError:
+            from rapidocr import RapidOCR  # type: ignore
+
+            rapidocr_v1 = False
 
         providers: List[str] = []
         try:
@@ -463,7 +509,7 @@ def get_ocr_engine() -> RapidOCR:
             providers = []
 
         # 1. Try NVIDIA CUDA GPU if onnxruntime-gpu + CUDA/cuDNN are available
-        if _RAPIDOCR_V1 and "CUDAExecutionProvider" in providers:
+        if rapidocr_v1 and "CUDAExecutionProvider" in providers:
             try:
                 engine = RapidOCR(det_use_cuda=True, cls_use_cuda=True, rec_use_cuda=True)
                 det_eps = engine.text_det.infer.session.get_providers()
@@ -475,7 +521,7 @@ def get_ocr_engine() -> RapidOCR:
                 print(f"[Local-Folio] CUDA GPU init skipped ({exc}); trying fallback...")
 
         # 2. Try Windows DirectML GPU (works on NVIDIA, AMD, and Intel GPUs via DirectX 12)
-        if _RAPIDOCR_V1 and "DmlExecutionProvider" in providers:
+        if rapidocr_v1 and "DmlExecutionProvider" in providers:
             try:
                 engine = RapidOCR(det_use_dml=True, cls_use_dml=True, rec_use_dml=True)
                 det_eps = engine.text_det.infer.session.get_providers()
