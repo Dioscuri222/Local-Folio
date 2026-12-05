@@ -1,7 +1,10 @@
+from __future__ import annotations
+
 import asyncio
 import base64
 import difflib
 import hashlib
+import importlib
 import io
 import json
 import os
@@ -11,18 +14,45 @@ import tempfile
 import threading
 from collections import OrderedDict
 from pathlib import Path
-from typing import Callable, List, Optional
+from typing import Any, Callable, List, Optional
 
-import pdfplumber
-import pikepdf
-import pymupdf
 from fastapi import APIRouter, File, Form, HTTPException, UploadFile
 from fastapi.responses import JSONResponse, StreamingResponse
-from openpyxl import Workbook
-from PIL import Image
-from pptx import Presentation
-from pptx.util import Inches
-from pypdf import PdfReader, PdfWriter
+
+
+class _LazyModule:
+    """Defer heavy PDF/Office library imports until first endpoint call."""
+
+    def __init__(self, module_name: str, attr_name: Optional[str] = None) -> None:
+        self._module_name = module_name
+        self._attr_name = attr_name
+        self._target: Any = None
+        self._lock = threading.Lock()
+
+    def _load(self) -> Any:
+        if self._target is None:
+            with self._lock:
+                if self._target is None:
+                    mod = importlib.import_module(self._module_name)
+                    self._target = getattr(mod, self._attr_name) if self._attr_name else mod
+        return self._target
+
+    def __getattr__(self, item: str) -> Any:
+        return getattr(self._load(), item)
+
+    def __call__(self, *args: Any, **kwargs: Any) -> Any:
+        return self._load()(*args, **kwargs)
+
+
+pdfplumber = _LazyModule("pdfplumber")
+pikepdf = _LazyModule("pikepdf")
+pymupdf = _LazyModule("pymupdf")
+Workbook = _LazyModule("openpyxl", "Workbook")
+Image = _LazyModule("PIL.Image")
+Presentation = _LazyModule("pptx", "Presentation")
+Inches = _LazyModule("pptx.util", "Inches")
+PdfReader = _LazyModule("pypdf", "PdfReader")
+PdfWriter = _LazyModule("pypdf", "PdfWriter")
 
 
 def _find_browser_binary() -> Optional[str]:
