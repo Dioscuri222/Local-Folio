@@ -14,7 +14,7 @@ import urllib.request
 import zipfile
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 from urllib.parse import urlparse
 
 import numpy as np
@@ -570,6 +570,48 @@ def _boxes_to_table_rows(result: List[Tuple]) -> List[List[str]]:
     return table
 
 
+def _extract_line_confidences(
+    result: List[Tuple], page: Optional[int] = None
+) -> List[Dict[str, Any]]:
+    """Extract per-line text and confidence (%) from RapidOCR boxes for UI review."""
+    items: List[Dict[str, Any]] = []
+    if not result:
+        return items
+    for _, text, conf in result:
+        clean = (text or "").strip()
+        if not clean:
+            continue
+        entry: Dict[str, Any] = {
+            "text": clean,
+            "confidence": round(float(conf) * 100.0, 1),
+        }
+        if page is not None:
+            entry["page"] = page
+        items.append(entry)
+    return items
+
+
+def _maybe_screenshot_second_pass(
+    engine,
+    base_img: Image.Image,
+    best_res: List[Tuple],
+    best_score: float,
+    best_lines: List[str],
+    best_conf: float,
+) -> Tuple[List[Tuple], float, List[str], float]:
+    """Run an enhanced invert+autocontrast+2x pass for small/dark screenshots."""
+    enhanced_img = _build_screenshot_enhanced_image(base_img)
+    with _ocr_infer_lock:
+        res_enh = _call_ocr_engine(engine, np.array(enhanced_img))
+    enh_score, enh_lines, enh_conf = _score_ocr_result(res_enh)
+    if enh_lines and (
+        (len(enh_lines) > len(best_lines) and enh_conf >= 0.85)
+        or (len(enh_lines) == len(best_lines) and enh_score > best_score)
+    ):
+        return res_enh, enh_score, enh_lines, enh_conf
+    return best_res, best_score, best_lines, best_conf
+
+
 def _run_rapidocr_boxes(
     img: Image.Image,
     rotate_mode: str = "auto",
@@ -588,7 +630,11 @@ def _run_rapidocr_boxes(
         rotated = base_img.rotate(-deg, expand=True) if deg else base_img
         with _ocr_infer_lock:
             res = _call_ocr_engine(engine, np.array(rotated))
-        _, lines, avg_conf = _score_ocr_result(res)
+        score, lines, avg_conf = _score_ocr_result(res)
+        if ocr_mode == "screenshot":
+            res, score, lines, avg_conf = _maybe_screenshot_second_pass(
+                engine, rotated, res, score, lines, avg_conf
+            )
         return res, lines, deg, avg_conf
 
     with _ocr_infer_lock:
@@ -598,15 +644,9 @@ def _run_rapidocr_boxes(
     best_deg = 0
 
     if ocr_mode == "screenshot":
-        enhanced_img = _build_screenshot_enhanced_image(base_img)
-        with _ocr_infer_lock:
-            res_enh = _call_ocr_engine(engine, np.array(enhanced_img))
-        enh_score, enh_lines, enh_conf = _score_ocr_result(res_enh)
-        if enh_lines and (
-            (len(enh_lines) > len(best_lines) and enh_conf >= 0.85)
-            or (len(enh_lines) == len(best_lines) and enh_score > best_score)
-        ):
-            best_res, best_score, best_lines, best_conf = res_enh, enh_score, enh_lines, enh_conf
+        best_res, best_score, best_lines, best_conf = _maybe_screenshot_second_pass(
+            engine, base_img, best_res, best_score, best_lines, best_conf
+        )
 
     vertical_boxes = 0
     total_boxes = len(res0) if res0 else 0
@@ -806,11 +846,101 @@ async def cancel_job(job_id: str):
 UNSUPPORTED_AUDIO_EXTENSIONS = {".mp3", ".wav", ".m4a", ".flac", ".ogg", ".aac", ".wma"}
 
 
+_PDF_DIGITAL_MIN_CHARS = 25
+_OFFICE_IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".webp", ".bmp"}
+
+
+def _convert_pdf_with_per_page_ocr(
+    raw_bytes: bytes,
+    stem: str,
+    force_ocr: bool = False,
+    job_id: Optional[str] = None,
+    filename: str = "document.pdf",
+) -> Tuple[Optional[str], Optional[str]]:
+    """Inspect each PDF page; run RapidOCR on scanned/empty pages (or all pages if force_ocr).
+
+    Returns (markdown_text, method) when at least one page required OCR, or (None, None) when
+    every page already had sufficient digital text and force_ocr is False.
+    """
+    import pymupdf
+
+    doc = pymupdf.open(stream=raw_bytes, filetype="pdf")
+    try:
+        total = len(doc)
+        if total == 0:
+            return None, None
+
+        page_digital: List[str] = [
+            (doc[i].get_text("text") or "").strip() for i in range(total)
+        ]
+        needs_ocr = [force_ocr or len(txt) < _PDF_DIGITAL_MIN_CHARS for txt in page_digital]
+        if not any(needs_ocr):
+            return None, None
+
+        sections: List[str] = []
+        ocr_pages = 0
+        for i in range(total):
+            page_num = i + 1
+            if needs_ocr[i]:
+                ocr_pages += 1
+                _job_update(job_id, i, total, f"OCR page {page_num} of {total} ({filename})")
+                pix = doc[i].get_pixmap(matrix=pymupdf.Matrix(1.5, 1.5), alpha=False)
+                page_img = Image.frombytes("RGB", [pix.width, pix.height], pix.samples)
+                page_txt, _, _, _ = run_rapidocr_on_image(page_img, rotate_mode="0")
+                body = page_txt or page_digital[i] or "> [No text detected]"
+            else:
+                body = page_digital[i]
+            sections.append(f"## Page {page_num}\n\n{body}" if total > 1 else body)
+            _job_update(job_id, page_num, total, f"Processed page {page_num} of {total} ({filename})")
+
+        text = f"# {stem}\n\n" + "\n\n".join(sections)
+        if force_ocr:
+            method = "RapidOCR (Force OCR)"
+        elif ocr_pages == total:
+            method = "RapidOCR (PDF Scan)"
+        else:
+            method = f"Hybrid PDF Text + RapidOCR ({ocr_pages}/{total} pages)"
+        return text, method
+    finally:
+        doc.close()
+
+
+def _ocr_embedded_office_images(
+    tmp_path: Path,
+    ext: str,
+    max_images: int = 15,
+) -> str:
+    """Run RapidOCR on embedded raster images inside DOCX/PPTX archives."""
+    media_prefix = "word/media/" if ext == ".docx" else "ppt/media/"
+    sections: List[str] = []
+    try:
+        with zipfile.ZipFile(tmp_path, "r") as zf:
+            img_names = [
+                n for n in sorted(zf.namelist())
+                if n.startswith(media_prefix) and Path(n).suffix.lower() in _OFFICE_IMAGE_EXTS
+            ][:max_images]
+            for name in img_names:
+                try:
+                    raw_img = zf.read(name)
+                    pil_img = Image.open(io.BytesIO(raw_img))
+                    ocr_txt, _, _, _ = run_rapidocr_on_image(pil_img, rotate_mode="0")
+                    if ocr_txt.strip():
+                        sections.append(f"### Image: {Path(name).name}\n\n{ocr_txt.strip()}")
+                except Exception:
+                    continue
+    except Exception:
+        return ""
+    if not sections:
+        return ""
+    return "## Embedded Image OCR\n\n" + "\n\n".join(sections)
+
+
 @app.post("/api/convert")
 async def convert_file(
     file: UploadFile = File(...),
     enable_frontmatter: bool = Form(True),
     enable_ocr: bool = Form(True),
+    force_ocr: bool = Form(False),
     llm_api_key: Optional[str] = Form(None),
     llm_base_url: Optional[str] = Form(None),
     llm_model: Optional[str] = Form(None),
@@ -837,36 +967,45 @@ async def convert_file(
             )
             _job_init(job_id, total=0, detail=f"Converting {filename}...")
 
-            md_engine = create_markitdown_instance(
-                llm_api_key=llm_api_key.strip() if llm_api_key else None,
-                llm_base_url=llm_base_url.strip() if llm_base_url else None,
-                llm_model=llm_model.strip() if llm_model else None,
-            )
-            result = md_engine.convert(str(tmp_path))
-            text = (result.text_content or "").strip()
+            text = ""
+            if not (ext == ".pdf" and force_ocr and enable_ocr):
+                md_engine = create_markitdown_instance(
+                    llm_api_key=llm_api_key.strip() if llm_api_key else None,
+                    llm_base_url=llm_base_url.strip() if llm_base_url else None,
+                    llm_model=llm_model.strip() if llm_model else None,
+                )
+                result = md_engine.convert(str(tmp_path))
+                text = (result.text_content or "").strip()
 
             is_empty_pdf = ext == ".pdf" and len(text) == 0
 
-            # Automatic server-side RapidOCR fallback for scanned/image-only PDFs
-            if is_empty_pdf and enable_ocr:
+            # Per-page RapidOCR fallback for scanned or mixed PDFs (or Force OCR)
+            if ext == ".pdf" and enable_ocr:
                 try:
-                    ocr_sections: List[str] = []
                     raw_bytes = tmp_path.read_bytes()
-                    for page_num, total, page_img in iter_pdf_pages_pil(raw_bytes, scale=1.5):
-                        _job_update(job_id, page_num - 1, total, f"OCR page {page_num} of {total} ({filename})")
-                        page_txt, _, _, _ = run_rapidocr_on_image(page_img, rotate_mode="0")
-                        if total > 1:
-                            ocr_sections.append(f"## Page {page_num}\n\n{page_txt or '> [No text detected]'}")
-                        else:
-                            ocr_sections.append(page_txt or "> [No text detected]")
-                        _job_update(job_id, page_num, total, f"OCR page {page_num} of {total} ({filename})")
-                    text = f"# {Path(filename).stem}\n\n" + "\n\n".join(ocr_sections)
-                    method = "RapidOCR (PDF Scan)"
-                    is_empty_pdf = False
+                    ocr_text, ocr_method = _convert_pdf_with_per_page_ocr(
+                        raw_bytes,
+                        stem=Path(filename).stem,
+                        force_ocr=force_ocr,
+                        job_id=job_id,
+                        filename=filename,
+                    )
+                    if ocr_text is not None and ocr_method is not None:
+                        text = ocr_text
+                        method = ocr_method
+                        is_empty_pdf = False
                 except JobCancelledError:
                     raise
                 except Exception as ocr_exc:
-                    text = f"> [RapidOCR fallback failed: {ocr_exc}]"
+                    if is_empty_pdf:
+                        text = f"> [RapidOCR fallback failed: {ocr_exc}]"
+
+            # Embedded image OCR for DOCX / PPTX when Force OCR is enabled or text is sparse
+            if ext in {".docx", ".pptx"} and enable_ocr and (force_ocr or len(text) < 80):
+                img_ocr_md = _ocr_embedded_office_images(tmp_path, ext)
+                if img_ocr_md:
+                    text = f"{text}\n\n{img_ocr_md}".strip() if text else img_ocr_md
+                    method = f"{method} + RapidOCR Images"
 
             markdown = (
                 build_frontmatter(filename, size, content_type, method) if enable_frontmatter else ""
@@ -958,6 +1097,7 @@ async def ocr_extract(
             pdf_rotate = "0" if rotate == "auto" else rotate
             parts: List[str] = []
             all_table_rows: List[List[str]] = []
+            all_lines_meta: List[Dict[str, Any]] = []
             total_lines = 0
             confs: List[float] = []
             applied_deg = 0
@@ -974,6 +1114,7 @@ async def ocr_extract(
                 if total > 1:
                     all_table_rows.append([f"--- Page {page_num} ---"])
                 all_table_rows.extend(p_rows)
+                all_lines_meta.extend(_extract_line_confidences(res_boxes, page=page_num if total > 1 else None))
                 applied_deg = deg
                 total_lines += len(lines)
                 if conf > 0:
@@ -991,6 +1132,7 @@ async def ocr_extract(
                 "filename": filename,
                 "text": full_text,
                 "table_rows": all_table_rows,
+                "lines_meta": all_lines_meta,
                 "rotation_applied": applied_deg,
                 "line_count": total_lines,
                 "page_count": total_pages,
@@ -1014,6 +1156,7 @@ async def ocr_extract(
             "filename": filename,
             "text": full_text,
             "table_rows": _boxes_to_table_rows(res_boxes),
+            "lines_meta": _extract_line_confidences(res_boxes),
             "rotation_applied": deg,
             "line_count": len(lines),
             "page_count": 1,
@@ -1550,6 +1693,7 @@ async def pdf_to_markdown(
     file: UploadFile = File(...),
     enable_frontmatter: bool = Form(False),
     enable_ocr: bool = Form(True),
+    force_ocr: bool = Form(False),
     job_id: Optional[str] = Form(None),
 ):
     raw = await file.read()
@@ -1559,22 +1703,22 @@ async def pdf_to_markdown(
     def _run():
         _job_init(job_id, total=0, detail=f"Converting {stem}.pdf to Markdown...")
         method = "Microsoft MarkItDown"
-        with tempfile.TemporaryDirectory() as tmp_dir:
-            tmp_path = Path(tmp_dir) / "input.pdf"
-            tmp_path.write_bytes(raw)
-            md_engine = MarkItDown()
-            result = md_engine.convert(str(tmp_path))
-            text = (result.text_content or "").strip()
+        text = ""
+        if not (force_ocr and enable_ocr):
+            with tempfile.TemporaryDirectory() as tmp_dir:
+                tmp_path = Path(tmp_dir) / "input.pdf"
+                tmp_path.write_bytes(raw)
+                md_engine = MarkItDown()
+                result = md_engine.convert(str(tmp_path))
+                text = (result.text_content or "").strip()
 
-        if not text and enable_ocr:
-            method = "RapidOCR (PDF Scan)"
-            sections = []
-            for page_num, total, page_img in iter_pdf_pages_pil(raw, scale=1.5):
-                _job_update(job_id, page_num - 1, total, f"Scanned PDF — OCR page {page_num} of {total}...")
-                p_txt, _, _, _ = run_rapidocr_on_image(page_img, rotate_mode="0")
-                sections.append(f"## Page {page_num}\n\n{p_txt}" if total > 1 else p_txt)
-                _job_update(job_id, page_num, total, f"Scanned PDF — OCR page {page_num} of {total}")
-            text = f"# {stem}\n\n" + "\n\n".join(sections)
+        if enable_ocr:
+            ocr_text, ocr_method = _convert_pdf_with_per_page_ocr(
+                raw, stem=stem, force_ocr=force_ocr, job_id=job_id, filename=filename
+            )
+            if ocr_text is not None and ocr_method is not None:
+                text = ocr_text
+                method = ocr_method
 
         if enable_frontmatter:
             text = build_frontmatter(filename, len(raw), "application/pdf", method) + text
