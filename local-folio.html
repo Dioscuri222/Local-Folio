@@ -1577,7 +1577,7 @@
   </div>
 
   <!-- Toast Container -->
-  <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+  <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col items-end gap-2.5 max-w-md w-[calc(100vw-2.5rem)] pointer-events-none"></div>
 
   <script>
     function debounce(fn, delay = 120) {
@@ -1986,19 +1986,44 @@
 
     function showToast(message, type = 'info') {
       const container = document.getElementById('toast-container');
+      const normalizedMsg = String(message || '').trim();
+      const dup = Array.from(container.children).find(
+        el => el.dataset.toastMsg === normalizedMsg && el.dataset.toastType === type
+      );
+      if (dup) return;
+
+      const isError = type === 'error';
       const toast = document.createElement('div');
-      const borderColor = type === 'success' ? 'border-l-[var(--accent)]' : type === 'error' ? 'border-l-[var(--crimson)]' : 'border-l-[var(--gold)]';
-      const iconColor = type === 'success' ? 'text-[var(--accent)]' : type === 'error' ? 'text-[var(--crimson)]' : 'text-[var(--gold)]';
-      const iconName = type === 'success' ? 'check-circle-2' : type === 'error' ? 'alert-triangle' : type === 'warning' ? 'alert-circle' : 'info';
-      toast.className = `pointer-events-auto flex items-center gap-2.5 px-4 py-3 rounded-xl bg-[var(--bg-panel)] border border-[var(--border-strong)] border-l-4 ${borderColor} text-xs font-medium card-elevated transition-[transform,opacity] duration-200 translate-y-2 opacity-0`;
-      toast.innerHTML = `<i data-lucide="${iconName}" class="w-4 h-4 shrink-0 ${iconColor}"></i><span class="text-[var(--ink-primary)]">${escapeHtml(message)}</span>`;
+      toast.dataset.toastMsg = normalizedMsg;
+      toast.dataset.toastType = type;
+      const borderColor = type === 'success' ? 'border-l-[var(--accent)]' : isError ? 'border-l-[var(--crimson)]' : 'border-l-[var(--gold)]';
+      const iconColor = type === 'success' ? 'text-[var(--accent)]' : isError ? 'text-[var(--crimson)]' : 'text-[var(--gold)]';
+      const iconName = type === 'success' ? 'check-circle-2' : isError ? 'alert-triangle' : type === 'warning' ? 'alert-circle' : 'info';
+      const sizeCls = isError
+        ? 'min-w-[300px] sm:min-w-[360px] max-w-md px-5 py-4 gap-3 text-sm font-semibold border-[var(--crimson)]/40'
+        : 'max-w-sm px-4 py-3 gap-2.5 text-xs sm:text-sm font-medium border-[var(--border-strong)]';
+      const iconCls = isError ? 'w-5 h-5 mt-0.5' : 'w-4 h-4';
+      toast.className = `pointer-events-auto flex items-start justify-between rounded-xl bg-[var(--bg-panel)] border border-l-4 ${borderColor} ${sizeCls} card-elevated transition-[transform,opacity] duration-200 translate-y-2 opacity-0`;
+      toast.innerHTML = `
+        <div class="flex items-start gap-2.5 min-w-0">
+          <i data-lucide="${iconName}" class="${iconCls} shrink-0 ${iconColor}"></i>
+          <div class="min-w-0">
+            ${isError ? `<div class="text-xs uppercase tracking-wider font-bold text-[var(--crimson)] mb-0.5">Error</div>` : ''}
+            <span class="text-[var(--ink-primary)] leading-snug break-words block">${escapeHtml(normalizedMsg)}</span>
+          </div>
+        </div>
+        <button type="button" class="toast-close-btn shrink-0 p-1 -mr-1 rounded-lg text-[var(--ink-muted)] hover:text-[var(--ink-primary)]" aria-label="Dismiss">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>`;
+      const dismiss = () => {
+        toast.classList.add('opacity-0', 'translate-y-2');
+        setTimeout(() => toast.remove(), 220);
+      };
+      toast.querySelector('.toast-close-btn')?.addEventListener('click', dismiss);
       container.appendChild(toast);
       refreshIcons();
       requestAnimationFrame(() => toast.classList.remove('translate-y-2', 'opacity-0'));
-      setTimeout(() => {
-        toast.classList.add('opacity-0', 'translate-y-2');
-        setTimeout(() => toast.remove(), 220);
-      }, 3200);
+      setTimeout(dismiss, isError ? 5500 : 3400);
     }
 
     // Theme Management (Default: Light Cafe Latte)
@@ -2449,8 +2474,29 @@
     const ocrModeSingleBtn = document.getElementById('ocr-mode-single');
     const ocrModeCombinedBtn = document.getElementById('ocr-mode-combined');
 
+    function isFileAcceptedBySpec(file, acceptSpec) {
+      if (!acceptSpec || !file) return true;
+      const tokens = String(acceptSpec).split(',').map(s => s.trim().toLowerCase()).filter(Boolean);
+      if (!tokens.length || tokens.includes('*/*')) return true;
+      const name = String(file.name || '').toLowerCase();
+      const mime = String(file.type || '').toLowerCase();
+      return tokens.some(tok => {
+        if (tok.startsWith('.')) return name.endsWith(tok);
+        if (tok.endsWith('/*')) return mime.startsWith(tok.slice(0, -1));
+        return mime === tok;
+      });
+    }
+
     function addFilesToOcrQueue(fileList) {
-      const files = Array.from(fileList || []);
+      const rawFiles = Array.from(fileList || []);
+      if (!rawFiles.length) return;
+      const ocrAccept = ocrFileInput?.accept || '.jpg,.jpeg,.png,.webp,.bmp,.pdf';
+      const files = rawFiles.filter(f => isFileAcceptedBySpec(f, ocrAccept));
+      const rejected = rawFiles.filter(f => !isFileAcceptedBySpec(f, ocrAccept));
+      if (rejected.length) {
+        const names = rejected.slice(0, 2).map(f => f.name).join(', ') + (rejected.length > 2 ? ` +${rejected.length - 2}` : '');
+        showToast(`Unsupported file (${names}). Batch OCR only accepts supported documents (${ocrAccept}).`, 'error');
+      }
       if (!files.length) return;
 
       const isOcrBatchDone = ocrQueue.length > 0 && !isOcrProcessing && ocrQueue.every(i => i.status === 'done' || i.status === 'error');
@@ -4236,18 +4282,34 @@
     }
 
     function addFilesToPdfTool(fileList) {
-      const files = Array.from(fileList || []);
-      if (!files.length) return;
+      const rawFiles = Array.from(fileList || []);
+      if (!rawFiles.length) return;
       if (!pdfInWorkspace) {
-        const ext = (files[0].name.split('.').pop() || '').toLowerCase();
-        const autoTool = files[0].type.startsWith('image/') ? 'from-images'
+        const ext = (rawFiles[0].name.split('.').pop() || '').toLowerCase();
+        const isImg = rawFiles[0].type.startsWith('image/') || ['jpg', 'jpeg', 'png', 'webp', 'bmp'].includes(ext);
+        const autoTool = isImg ? 'from-images'
           : ['doc', 'docx'].includes(ext) ? 'word-to-pdf'
           : ['ppt', 'pptx'].includes(ext) ? 'pptx-to-pdf'
           : ['xls', 'xlsx'].includes(ext) ? 'excel-to-pdf'
           : ['html', 'htm'].includes(ext) ? 'html-to-pdf'
-          : (files.length > 1 ? 'merge' : 'compress');
+          : ext === 'pdf' ? (rawFiles.length > 1 ? 'merge' : 'compress')
+          : null;
+        if (!autoTool) {
+          const names = rawFiles.slice(0, 2).map(f => f.name).join(', ') + (rawFiles.length > 2 ? ` +${rawFiles.length - 2}` : '');
+          showToast(`Unsupported file (${names}). PDF Tools only accepts supported documents.`, 'error');
+          return;
+        }
         selectPdfTool(autoTool, true);
       }
+      const toolMeta = PDF_TOOLS_META[activePdfTool] || {};
+      const acceptSpec = toolMeta.accept || '.pdf';
+      const files = rawFiles.filter(f => isFileAcceptedBySpec(f, acceptSpec));
+      const rejected = rawFiles.filter(f => !isFileAcceptedBySpec(f, acceptSpec));
+      if (rejected.length) {
+        const names = rejected.slice(0, 2).map(f => f.name).join(', ') + (rejected.length > 2 ? ` +${rejected.length - 2}` : '');
+        showToast(`Unsupported file (${names}). ${toolMeta.title || 'This tool'} only accepts supported documents (${acceptSpec}).`, 'error');
+      }
+      if (!files.length) return;
       const startedNew = settings.autoNewSession && pdfSessionCompleted && pdfSelectedFiles.length > 0;
       const allowedPdfFiles = enforceOnlineLimits(files, startedNew ? 0 : pdfSelectedFiles.length);
       if (!allowedPdfFiles) return;
