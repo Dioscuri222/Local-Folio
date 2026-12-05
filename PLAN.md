@@ -12,11 +12,11 @@
 - [x] **Inno Setup 6 Installer (`packaging/windows/local_folio.iss`)** — Per-User default (`{localappdata}\Programs\Local-Folio`) + shortcut Start Menu/Desktop
 - [x] **Opsi Full Uninstall (hapus data `%LOCALAPPDATA%\Local-Folio`)** — dialog konfirmasi di `[Code] CurUninstallStepChanged` + dukungan `/PURGE=1`
 - [x] **GitHub Actions Windows CI (`.github/workflows/windows-release.yml`)** — build otomatis di `windows-latest` untuk tag `win-v*` + catatan SmartScreen
-- [ ] **Windows Level 2 In-App Auto-Updater ("Update Now"):**
-  - [ ] `GET /api/update-check` (cek GitHub Releases `win-v*`, timeout 3s, khusus mode desktop)
-  - [ ] `POST /api/apply-update` (unduh `Setup.exe` / `Portable.zip` + verifikasi `SHA256SUMS.txt`)
-  - [ ] Eksekusi update tanpa browser (`Setup.exe /SILENT /CLOSEAPPLICATIONS` untuk Installed, script PowerShell `%TEMP%` untuk Portable)
-  - [ ] Banner UI *"Update tersedia — Update Now"* di `local-folio.html`
+- [x] **Windows Level 2 In-App Auto-Updater ("Update Now"):**
+  - [x] `GET /api/update-check` (cek GitHub Releases `win-v*`, timeout 3s, khusus mode desktop)
+  - [x] `POST /api/apply-update` (unduh `Setup.exe` / `Portable.zip` + verifikasi `SHA256SUMS.txt` & validasi host GitHub)
+  - [x] Eksekusi update tanpa browser (`Setup.exe /SILENT /CLOSEAPPLICATIONS /RESTARTAPPLICATIONS` untuk Installed, script PowerShell `%TEMP%` untuk Portable)
+  - [x] Banner UI *"Update Available — Update Now"* (100% English) di `local-folio.html`
 - [x] **Pemangkasan Ukuran `.exe` (`local_folio.spec` / clean `.venv`):**
   - [x] Exclude `speech_recognition`, `pydub` (`294f255`)
   - [x] Tambahkan `pyarrow`, `hf_xet`, `datasets` ke `excludes` di `local_folio.spec` (terverifikasi: `0` folder bloat di `dist/Local-Folio/_internal`; `Portable.zip` `236 MB`, `Setup.exe` `192.3 MB`)
@@ -24,10 +24,10 @@
 - [x] **Publikasi Perdana ke GitHub Releases (Installer + Portable):**
   - [x] Verifikasi build lokal `python build_exe.py --mode all --version 1.0.0` (`Setup.exe` `192.3 MB`, `Portable.zip` `236 MB`, `SHA256SUMS.txt`)
   - [x] Push tag `win-v1.0.0` ke GitHub Releases (`Setup.exe`, `Portable.zip`, `SHA256SUMS.txt` terbit otomatis via CI)
-- [ ] **Windows Desktop Launcher UX (`desktop_launcher.py`):**
-  - [ ] **Minimize to System Tray:** Saat user klik **Minimize**, sembunyikan window launcher ke System Tray (ikon panah background apps di taskbar kanan bawah) lengkap dengan menu klik kanan (*Open Local-Folio*, *Show Window*, *Exit*)
-  - [ ] **Remove Quit Button & Confirm on Close (`X`):** Hapus tombol `Quit` dari GUI launcher; gunakan tombol `X` pojok kanan atas dengan pop-up konfirmasi (*"Are you sure you want to close Local-Folio?"* — Yes / No) sebelum menghentikan server
-  - [ ] **100% English UI Audit:** Pastikan seluruh teks aplikasi, dialog konfirmasi, tooltip tray, banner, dan pesan error menggunakan Bahasa Inggris penuh (tanpa Bahasa Indonesia)
+- [x] **Windows Desktop Launcher UX (`desktop_launcher.py`):**
+  - [x] **Minimize to System Tray:** Saat user klik **Minimize**, window launcher disembunyikan ke System Tray Windows (`_WindowsTrayController` via `pywin32`, tanpa dependency tambahan) lengkap dengan menu klik kanan (*Open Local-Folio*, *Show Window*, *Exit*)
+  - [x] **Remove Quit Button & Confirm on Close (`X`):** Tombol `Quit` dihapus dari GUI launcher; tombol `X` pojok kanan atas memunculkan pop-up konfirmasi (*"Are you sure you want to close Local-Folio?"* — Yes / No) sebelum menghentikan server
+  - [x] **100% English UI Audit:** Terverifikasi seluruh teks UI, dialog konfirmasi, tooltip tray, banner update, dan pesan error menggunakan Bahasa Inggris penuh (tanpa Bahasa Indonesia)
 
 ---
 
@@ -48,12 +48,12 @@
 ## 3. UI & Performa Web (`local-folio.html`)
 
 - [x] **Turunkan CLS (`0.18` → `< 0.10`)** — optimasi *font swap* (`display=optional` + metric-matched `@font-face` fallback `Cormorant Fallback`/`Outfit Fallback`), critical pre-Tailwind CSS (`.hidden`, `i[data-lucide]`, `header min-height`), sinkronisasi awal `#online-mode-banner` & tema gelap sebelum first paint *(perlu verifikasi skor akhir di Chrome DevTools / Lighthouse)*
-- [ ] **Micro-Interaction Semua Tombol Proceed / Proses (Progress Sweep & Completion Morph):**
-  - [ ] **Reusable untuk seluruh tombol aksi utama:** `#pdf-run-btn` (semua 29 PDF Tools), tombol proses/export di Tab MarkItDown (mis. `#fetch-url-btn`, `#export-all-btn`), dan Tab Image OCR (`#ocr-rerun-btn`, `#ocr-export-md-btn`, `#ocr-export-xlsx-btn`, `#ocr-export-zip-btn`) via 1 helper CSS/JS terpusat (`data-state="idle|running|done"`)
-  - [ ] **Zero-Dependency (Pure CSS + Inline SVG + Vanilla JS):** tanpa `framer-motion`/`gsap` agar tidak menambah beban CDN atau INP
-  - [ ] **GPU-Only Progress Fill (`scaleX`) + Live Percentage:** progress bar menyapu di dalam tombol mengikuti polling `job_id` nyata (tanpa mengubah `width` agar 0 reflow & 0 CLS)
-  - [ ] **Completion Morph + Checkmark + Subtle Particle Burst:** saat selesai, tombol berubah hijau dengan animasi SVG checkmark (`stroke-dashoffset`) + 4–6 titik partikel CSS ringan (`transform` + `opacity`), lalu auto-reset ~1.8s
-  - [ ] **Zero Artificial Delay:** download/hasil langsung terpicu saat proses backend selesai; animasi sukses berjalan paralel (bukan menahan hasil) dan menghormati `prefers-reduced-motion`
+- [x] **Micro-Interaction Semua Tombol Proceed / Proses (Progress Sweep & Completion Morph):**
+  - [x] **Reusable untuk seluruh tombol aksi utama:** `#pdf-run-btn` (semua 29 PDF Tools), Tab MarkItDown (`#convert-url-btn`, `#download-zip-btn`, `#download-single-btn`), Tab Image OCR (`#ocr-rerun-btn`, `#ocr-export-md-btn`, `#ocr-export-xlsx-btn`, `#ocr-export-zip-btn`, `#ocr-download-md-btn`, `#ocr-download-xlsx-btn`, `#ocr-download-txt-btn`), dan `#update-now-btn` via `ActionBtnMotion` (`data-motion-state="idle|running|done"`)
+  - [x] **Zero-Dependency (Pure CSS + Inline SVG + Vanilla JS):** tanpa `framer-motion`/`gsap` agar tidak menambah beban CDN atau INP
+  - [x] **GPU-Only Progress Fill (`scaleX`) + Live Percentage:** progress bar menyapu di dalam tombol mengikuti polling `job_id` nyata (tanpa mengubah `width` agar 0 reflow & 0 CLS)
+  - [x] **Completion Morph + Checkmark + Subtle Particle Burst:** saat selesai, tombol berubah hijau dengan animasi SVG checkmark (`stroke-dashoffset`) + 6 titik partikel CSS ringan (`transform` + `opacity`), lalu auto-reset ~1.8s
+  - [x] **Zero Artificial Delay:** download/hasil langsung terpicu saat proses backend selesai; animasi sukses berjalan paralel (bukan menahan hasil) dan menghormati `prefers-reduced-motion`
 
 ---
 
