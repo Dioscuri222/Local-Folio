@@ -161,12 +161,193 @@ def _apply_crisp_window_icons(root, assets_dir: Path, icon_path: Path) -> None:
                 pass
 
 
-def _run_gui_window(url: str, icon_path: Path, on_quit) -> None:
+class _WindowsTrayController:
+    """Zero-extra-dependency Windows System Tray icon using pywin32 (win32gui)."""
+
+    WM_TRAY = 0x0400 + 20  # WM_USER + 20
+    CMD_OPEN = 1001
+    CMD_SHOW = 1002
+    CMD_EXIT = 1003
+
+    def __init__(self, icon_path: Path, tooltip: str, on_open, on_show, on_exit) -> None:
+        self.icon_path = icon_path
+        self.tooltip = tooltip[:127]
+        self.on_open = on_open
+        self.on_show = on_show
+        self.on_exit = on_exit
+        self._hwnd = None
+        self._hicon = None
+        self._visible = False
+        self._thread = None
+        self._ready = threading.Event()
+        self._available = False
+
+    def start(self) -> bool:
+        if sys.platform != "win32":
+            return False
+        if self._thread is not None and self._thread.is_alive():
+            return self._available
+        self._thread = threading.Thread(target=self._run_loop, daemon=True)
+        self._thread.start()
+        self._ready.wait(timeout=2.0)
+        return self._available
+
+    def _run_loop(self) -> None:
+        try:
+            import win32api
+            import win32con
+            import win32gui
+        except Exception:
+            self._ready.set()
+            return
+
+        class_name = f"LocalFolioTrayWnd_{os.getpid()}_{id(self)}"
+        wnd_class = win32gui.WNDCLASS()
+        wnd_class.hInstance = win32api.GetModuleHandle(None)
+        wnd_class.lpszClassName = class_name
+        wnd_class.lpfnWndProc = self._wnd_proc
+
+        try:
+            atom = win32gui.RegisterClass(wnd_class)
+            self._hwnd = win32gui.CreateWindow(
+                atom,
+                "LocalFolioTray",
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                wnd_class.hInstance,
+                None,
+            )
+            if self.icon_path.is_file():
+                self._hicon = win32gui.LoadImage(
+                    0,
+                    str(self.icon_path),
+                    win32con.IMAGE_ICON,
+                    0,
+                    0,
+                    win32con.LR_LOADFROMFILE | win32con.LR_DEFAULTSIZE,
+                )
+            else:
+                self._hicon = win32gui.LoadIcon(0, win32con.IDI_APPLICATION)
+            self._available = True
+        except Exception:
+            self._available = False
+            self._ready.set()
+            return
+
+        self._ready.set()
+        try:
+            win32gui.PumpMessages()
+        except Exception:
+            pass
+
+    def _wnd_proc(self, hwnd, msg, wparam, lparam):
+        import win32con
+        import win32gui
+
+        if msg == self.WM_TRAY:
+            if lparam in (win32con.WM_LBUTTONUP, win32con.WM_LBUTTONDBLCLK):
+                self.on_show()
+                return 0
+            if lparam == win32con.WM_RBUTTONUP:
+                self._show_context_menu(hwnd)
+                return 0
+        elif msg == win32con.WM_COMMAND:
+            cmd = wparam & 0xFFFF
+            if cmd == self.CMD_OPEN:
+                self.on_open()
+            elif cmd == self.CMD_SHOW:
+                self.on_show()
+            elif cmd == self.CMD_EXIT:
+                self.on_exit()
+            return 0
+        elif msg == win32con.WM_DESTROY:
+            self._remove_icon()
+            win32gui.PostQuitMessage(0)
+            return 0
+        return win32gui.DefWindowProc(hwnd, msg, wparam, lparam)
+
+    def _show_context_menu(self, hwnd) -> None:
+        import win32con
+        import win32gui
+
+        menu = win32gui.CreatePopupMenu()
+        win32gui.AppendMenu(menu, win32con.MF_STRING, self.CMD_OPEN, "Open Local-Folio")
+        win32gui.AppendMenu(menu, win32con.MF_STRING, self.CMD_SHOW, "Show Window")
+        win32gui.AppendMenu(menu, win32con.MF_SEPARATOR, 0, "")
+        win32gui.AppendMenu(menu, win32con.MF_STRING, self.CMD_EXIT, "Exit")
+
+        x, y = win32gui.GetCursorPos()
+        try:
+            win32gui.SetForegroundWindow(hwnd)
+        except Exception:
+            pass
+        win32gui.TrackPopupMenu(
+            menu,
+            win32con.TPM_LEFTALIGN | win32con.TPM_BOTTOMALIGN | win32con.TPM_RIGHTBUTTON,
+            x,
+            y,
+            0,
+            hwnd,
+            None,
+        )
+        win32gui.PostMessage(hwnd, win32con.WM_NULL, 0, 0)
+        win32gui.DestroyMenu(menu)
+
+    def show(self) -> bool:
+        if not self._available or not self._hwnd:
+            return False
+        if self._visible:
+            return True
+        try:
+            import win32gui
+
+            flags = win32gui.NIF_ICON | win32gui.NIF_MESSAGE | win32gui.NIF_TIP
+            nid = (self._hwnd, 1, flags, self.WM_TRAY, self._hicon, self.tooltip)
+            win32gui.Shell_NotifyIcon(win32gui.NIM_ADD, nid)
+            self._visible = True
+            return True
+        except Exception:
+            return False
+
+    def _remove_icon(self) -> None:
+        if not self._visible or not self._hwnd:
+            return
+        try:
+            import win32gui
+
+            win32gui.Shell_NotifyIcon(win32gui.NIM_DELETE, (self._hwnd, 1))
+        except Exception:
+            pass
+        self._visible = False
+
+    def hide(self) -> None:
+        self._remove_icon()
+
+    def stop(self) -> None:
+        self._remove_icon()
+        if self._hwnd:
+            try:
+                import win32con
+                import win32gui
+
+                win32gui.PostMessage(self._hwnd, win32con.WM_CLOSE, 0, 0)
+            except Exception:
+                pass
+            self._hwnd = None
+
+
+def _run_gui_window(url: str, icon_path: Path, on_quit, register_force_close=None) -> None:
     import tkinter as tk
+    from tkinter import messagebox
 
     root = tk.Tk()
     root.title("Local-Folio")
-    root.geometry("360x185")
+    root.geometry("370x185")
     root.resizable(False, False)
     root.configure(bg="#faf6f0")
 
@@ -193,7 +374,7 @@ def _run_gui_window(url: str, icon_path: Path, on_quit) -> None:
     )
     url_lbl.pack(anchor="w", pady=(4, 14))
 
-    status_var = tk.StringVar(value="100% offline on 127.0.0.1 (close window to stop)")
+    status_var = tk.StringVar(value="100% offline on 127.0.0.1 • Minimize to run in background")
     status_lbl = tk.Label(
         frame,
         textvariable=status_var,
@@ -206,6 +387,9 @@ def _run_gui_window(url: str, icon_path: Path, on_quit) -> None:
     btn_row = tk.Frame(frame, bg="#faf6f0")
     btn_row.pack(fill="x")
 
+    is_closing = {"value": False}
+    tray_ref = {"ctrl": None}
+
     def open_browser():
         webbrowser.open(url)
 
@@ -214,11 +398,68 @@ def _run_gui_window(url: str, icon_path: Path, on_quit) -> None:
         root.clipboard_append(url)
         status_var.set("Copied URL to clipboard!")
 
-    def quit_app():
-        status_var.set("Shutting down server...")
-        root.update_idletasks()
+    def force_quit():
+        if is_closing["value"]:
+            return
+        is_closing["value"] = True
+        if tray_ref["ctrl"] is not None:
+            tray_ref["ctrl"].stop()
+        try:
+            status_var.set("Shutting down server...")
+            root.update_idletasks()
+        except Exception:
+            pass
         on_quit()
-        root.destroy()
+        try:
+            root.destroy()
+        except Exception:
+            pass
+
+    def show_window():
+        if is_closing["value"]:
+            return
+        if tray_ref["ctrl"] is not None:
+            tray_ref["ctrl"].hide()
+        root.deiconify()
+        root.state("normal")
+        root.lift()
+        root.focus_force()
+
+    def confirm_and_quit():
+        if is_closing["value"]:
+            return
+        if root.state() == "withdrawn":
+            show_window()
+        confirmed = messagebox.askyesno(
+            "Close Local-Folio",
+            "Are you sure you want to close Local-Folio?\n\nThis will stop the local server.",
+            icon="question",
+            parent=root,
+        )
+        if confirmed:
+            force_quit()
+
+    tray = _WindowsTrayController(
+        icon_path=icon_path,
+        tooltip="Local-Folio — Running in background",
+        on_open=lambda: root.after(0, open_browser),
+        on_show=lambda: root.after(0, show_window),
+        on_exit=lambda: root.after(0, confirm_and_quit),
+    )
+    tray_ready = tray.start()
+    tray_ref["ctrl"] = tray if tray_ready else None
+
+    def on_unmap(_event):
+        if is_closing["value"]:
+            return
+        if tray_ref["ctrl"] is not None and root.state() == "iconic":
+            if tray_ref["ctrl"].show():
+                root.withdraw()
+
+    root.bind("<Unmap>", on_unmap)
+
+    if callable(register_force_close):
+        register_force_close(lambda: root.after(0, force_quit))
 
     open_btn = tk.Button(
         btn_row,
@@ -227,11 +468,11 @@ def _run_gui_window(url: str, icon_path: Path, on_quit) -> None:
         bg="#8f4f24",
         fg="#ffffff",
         relief="flat",
-        padx=10,
+        padx=12,
         pady=6,
         cursor="hand2",
     )
-    open_btn.pack(side="left", padx=(0, 6))
+    open_btn.pack(side="left", padx=(0, 8))
 
     copy_btn = tk.Button(
         btn_row,
@@ -240,27 +481,18 @@ def _run_gui_window(url: str, icon_path: Path, on_quit) -> None:
         bg="#efe6da",
         fg="#2b211a",
         relief="flat",
-        padx=10,
+        padx=12,
         pady=6,
         cursor="hand2",
     )
-    copy_btn.pack(side="left", padx=(0, 6))
+    copy_btn.pack(side="left")
 
-    quit_btn = tk.Button(
-        btn_row,
-        text="Quit",
-        command=quit_app,
-        bg="#e5ddd3",
-        fg="#7f1d1d",
-        relief="flat",
-        padx=10,
-        pady=6,
-        cursor="hand2",
-    )
-    quit_btn.pack(side="right")
-
-    root.protocol("WM_DELETE_WINDOW", quit_app)
-    root.mainloop()
+    root.protocol("WM_DELETE_WINDOW", confirm_and_quit)
+    try:
+        root.mainloop()
+    finally:
+        if tray_ref["ctrl"] is not None:
+            tray_ref["ctrl"].stop()
 
 
 def main() -> int:
@@ -357,8 +589,9 @@ def main() -> int:
         return 0
 
     icon_path = _resolve_resource_dir() / "assets" / "local-folio.ico"
+    register_cb = getattr(local_folio_server, "register_desktop_shutdown_callback", None)
     try:
-        _run_gui_window(url, icon_path, shutdown_server)
+        _run_gui_window(url, icon_path, shutdown_server, register_force_close=register_cb)
     finally:
         shutdown_server()
     return 0

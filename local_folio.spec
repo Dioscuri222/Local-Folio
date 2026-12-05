@@ -24,7 +24,7 @@ def _build_win_version_info():
     except Exception:
         return None
 
-    raw_ver = os.environ.get("LOCAL_FOLIO_VERSION", "1.0.0").strip().lstrip("v")
+    raw_ver = os.environ.get("LOCAL_FOLIO_VERSION", "1.1.0").strip().lstrip("v")
     nums = [int(x) for x in re.findall(r"\d+", raw_ver)[:4]]
     while len(nums) < 4:
         nums.append(0)
@@ -88,6 +88,9 @@ hiddenimports = [
     "uvicorn.lifespan.on",
     "multipart",
     "python_multipart",
+    "win32api",
+    "win32con",
+    "win32gui",
 ]
 
 for pkg in ("rapidocr_onnxruntime", "rapidocr", "onnxruntime", "markitdown", "magika", "pdfplumber", "pypdfium2"):
