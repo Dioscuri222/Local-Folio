@@ -32,6 +32,11 @@
   - [x] **Remove Quit Button & Confirm on Close (`X`):** Tombol `Quit` dihapus dari GUI launcher; tombol `X` pojok kanan atas memunculkan pop-up konfirmasi (*"Are you sure you want to close Local-Folio?"* — Yes / No) sebelum menghentikan server
   - [x] **100% English UI Audit:** Terverifikasi seluruh teks UI, dialog konfirmasi, tooltip tray, banner update, dan pesan error menggunakan Bahasa Inggris penuh (tanpa Bahasa Indonesia)
 
+- [ ] **Verifikasi & Investigasi Ulang Error `.exe` di Lingkungan User (`Compress PDF` / `Portable Auto-Updater`):**
+  - [ ] Konfirmasi versi `.exe` yang sedang dijalankan user (`app_version.txt` & header server — pastikan sudah menjalankan `win-v1.1.3`+ agar fix `pypdf` & `CREATE_NO_WINDOW` aktif)
+  - [ ] Cek `%TEMP%\Local-Folio-Update-*\update.log` dan `logs\server.log` jika auto-updater Portable gagal restart atau masih tertahan di versi lama
+  - [ ] Uji ulang `Compress PDF` dan seluruh tool PDF (`pypdf`, `pikepdf`, `pymupdf`) langsung pada paket Portable/Installer hasil CI GitHub (`win-v1.1.3`+)
+
 ---
 
 ## 2. Akurasi OCR & MarkItDown (`local_folio_server.py` & `local-folio.html`)
