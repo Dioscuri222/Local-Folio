@@ -410,6 +410,136 @@
         transition-duration: 0.01ms !important;
         animation-duration: 0.01ms !important;
       }
+      .btn-motion-sparks { display: none !important; }
+    }
+
+    /* ── Reusable Zero-Dependency Button Progress & Completion Morph ── */
+    .btn-action-motion {
+      position: relative;
+      overflow: visible;
+      isolation: isolate;
+      transition: background-color 220ms var(--ease-smooth-out), border-color 220ms var(--ease-smooth-out), color 180ms ease;
+    }
+    .btn-motion-track {
+      position: absolute;
+      inset: 0;
+      border-radius: inherit;
+      overflow: hidden;
+      pointer-events: none;
+      z-index: 0;
+    }
+    .btn-motion-fill {
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(90deg, rgba(255, 255, 255, 0.14), rgba(255, 255, 255, 0.28));
+      transform: scaleX(var(--btn-progress, 0));
+      transform-origin: left center;
+      opacity: 0;
+      transition: transform 140ms var(--ease-smooth-out), opacity 160ms ease;
+    }
+    .btn-action-motion[data-motion-state="running"] .btn-motion-fill {
+      opacity: 1;
+    }
+    @keyframes btn-motion-indeterminate {
+      0% { transform: translateX(-100%) scaleX(0.45); }
+      100% { transform: translateX(220%) scaleX(0.45); }
+    }
+    .btn-action-motion[data-motion-state="running"][data-motion-indeterminate="true"] .btn-motion-fill {
+      transform-origin: left center;
+      animation: btn-motion-indeterminate 1.05s linear infinite;
+    }
+    .btn-action-motion > *:not(.btn-motion-track):not(.btn-motion-overlay):not(.btn-motion-sparks) {
+      position: relative;
+      z-index: 1;
+      transition: opacity 150ms ease, transform 180ms var(--ease-smooth-out);
+    }
+    .btn-action-motion[data-motion-state="done"] {
+      background-color: #15803d !important;
+      border-color: #15803d !important;
+      color: #ffffff !important;
+    }
+    .btn-action-motion[data-motion-state="done"] > *:not(.btn-motion-track):not(.btn-motion-overlay):not(.btn-motion-sparks) {
+      opacity: 0;
+      transform: translateY(-4px);
+    }
+    .btn-motion-overlay {
+      position: absolute;
+      inset: 0;
+      z-index: 2;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      pointer-events: none;
+      opacity: 0;
+      transform: translateY(4px) scale(0.96);
+      transition: opacity 180ms var(--ease-smooth-out), transform 220ms var(--ease-smooth-out);
+      white-space: nowrap;
+      font-weight: 600;
+    }
+    .btn-action-motion[data-motion-state="done"] .btn-motion-overlay {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+    }
+    .btn-motion-pct {
+      position: relative;
+      z-index: 1;
+      font-family: 'IBM Plex Mono', monospace;
+      font-size: 11px;
+      font-weight: 600;
+      opacity: 0.92;
+      display: none;
+    }
+    .btn-action-motion[data-motion-state="running"][data-motion-has-pct="true"] .btn-motion-pct {
+      display: inline;
+    }
+    @keyframes btn-check-draw {
+      from { stroke-dashoffset: 24; }
+      to { stroke-dashoffset: 0; }
+    }
+    .btn-motion-check path {
+      stroke-dasharray: 24;
+      stroke-dashoffset: 24;
+    }
+    .btn-action-motion[data-motion-state="done"] .btn-motion-check path {
+      animation: btn-check-draw 260ms var(--ease-smooth-out) 60ms forwards;
+    }
+    .btn-motion-sparks {
+      position: absolute;
+      top: -4px;
+      right: -2px;
+      width: 24px;
+      height: 24px;
+      pointer-events: none;
+      z-index: 3;
+    }
+    .btn-motion-spark {
+      position: absolute;
+      left: 10px;
+      top: 10px;
+      width: 5px;
+      height: 5px;
+      border-radius: 9999px;
+      opacity: 0;
+      background-color: #22c55e;
+    }
+    .btn-motion-spark:nth-child(2n) {
+      background-color: #86efac;
+      width: 4px;
+      height: 4px;
+    }
+    .btn-motion-spark:nth-child(3n) {
+      background-color: var(--gold);
+      width: 4px;
+      height: 4px;
+    }
+    @keyframes btn-spark-pop {
+      0% { opacity: 0; transform: translate(0, 0) scale(0.4); }
+      25% { opacity: 1; }
+      100% { opacity: 0; transform: translate(var(--sx, 10px), var(--sy, -14px)) scale(0.15); }
+    }
+    .btn-action-motion[data-motion-state="done"] .btn-motion-spark {
+      animation: btn-spark-pop 520ms var(--ease-smooth-out) var(--sd, 0ms) forwards;
     }
   </style>
 </head>
@@ -509,6 +639,28 @@
       }
     })();
   </script>
+
+  <!-- Windows Desktop Auto-Update Banner (hidden unless newer win-v* release is available) -->
+  <div id="update-available-banner" hidden class="w-full border-b border-[var(--border-hairline)] bg-[var(--bg-elevated)]/95 px-4 py-2 min-h-[44px]">
+    <div class="max-w-[1440px] mx-auto flex flex-wrap items-center justify-between gap-2 text-xs">
+      <div class="flex items-center gap-2 text-[var(--ink-secondary)]">
+        <span class="px-2 py-0.5 rounded-md bg-[var(--accent-soft)] text-[var(--accent)] font-semibold font-mono">Update Available</span>
+        <span id="update-banner-text">A newer version of Local-Folio is available.</span>
+      </div>
+      <div class="flex items-center gap-2">
+        <button id="update-now-btn" type="button" class="btn-action-motion inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg)] font-semibold transition-colors">
+          <i data-lucide="download" class="w-3.5 h-3.5"></i>
+          <span>Update Now</span>
+        </button>
+        <a id="update-release-link" href="https://github.com/Dioscuri222/Local-Folio/releases" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[var(--bg-panel)] border border-[var(--border-hairline)] hover:border-[var(--accent)] text-[var(--ink-primary)] font-medium transition-colors">
+          <span>Release Notes</span>
+        </a>
+        <button id="dismiss-update-banner-btn" type="button" class="p-1 rounded-lg text-[var(--ink-muted)] hover:text-[var(--ink-primary)]" aria-label="Dismiss update notice">
+          <i data-lucide="x" class="w-3.5 h-3.5"></i>
+        </button>
+      </div>
+    </div>
+  </div>
 
   <!-- ═══════════════════════════════════════════════════════════════════════════
        VIEW 1: MARKITDOWN CONVERTER (Unlimited Batch + URL)
@@ -1847,7 +1999,10 @@
             if (bannerLink) bannerLink.href = deployLimits.offlineUrl;
             if (banner) { banner.classList.remove('hidden'); refreshIcons(); }
           } else {
-            if (txt) txt.textContent = 'Local Server Online • RapidOCR + PDF Tools';
+            if (txt) txt.textContent = info.version
+              ? `Local Server v${info.version} • RapidOCR + PDF Tools`
+              : 'Local Server Online • RapidOCR + PDF Tools';
+            if (info.desktop_mode) checkDesktopUpdate();
           }
           return;
         }
@@ -1901,6 +2056,161 @@
         setElVisible(el, show);
       });
       refreshIcons();
+    }
+
+    // ── Reusable Button Progress & Completion Morph Controller (Zero-Dependency) ─
+    const ActionBtnMotion = (() => {
+      const resetTimers = new WeakMap();
+      const sparkCoords = [
+        { x: '8px', y: '-14px', d: '0ms' },
+        { x: '16px', y: '-8px', d: '40ms' },
+        { x: '2px', y: '-18px', d: '65ms' },
+        { x: '18px', y: '2px', d: '90ms' },
+        { x: '-6px', y: '-12px', d: '50ms' },
+        { x: '12px', y: '-20px', d: '110ms' }
+      ];
+
+      function ensureChrome(btn) {
+        if (!btn) return null;
+        if (!btn.classList.contains('btn-action-motion')) btn.classList.add('btn-action-motion');
+        if (!btn.dataset.motionInit) {
+          btn.dataset.motionInit = '1';
+          const track = document.createElement('span');
+          track.className = 'btn-motion-track';
+          track.setAttribute('aria-hidden', 'true');
+          track.innerHTML = '<span class="btn-motion-fill"></span>';
+          btn.prepend(track);
+
+          const pct = document.createElement('span');
+          pct.className = 'btn-motion-pct';
+          pct.setAttribute('aria-hidden', 'true');
+          btn.appendChild(pct);
+
+          const overlay = document.createElement('span');
+          overlay.className = 'btn-motion-overlay';
+          overlay.setAttribute('aria-hidden', 'true');
+          overlay.innerHTML =
+            '<svg class="btn-motion-check w-4 h-4 shrink-0" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 10.5l3.6 3.6 7.4-8.2"/></svg>' +
+            '<span class="btn-motion-done-label">Done</span>';
+          btn.appendChild(overlay);
+
+          const sparks = document.createElement('span');
+          sparks.className = 'btn-motion-sparks';
+          sparks.setAttribute('aria-hidden', 'true');
+          sparks.innerHTML = sparkCoords
+            .map(c => `<span class="btn-motion-spark" style="--sx:${c.x};--sy:${c.y};--sd:${c.d};"></span>`)
+            .join('');
+          btn.appendChild(sparks);
+        }
+        return btn;
+      }
+
+      function clearTimer(btn) {
+        const t = resetTimers.get(btn);
+        if (t) { clearTimeout(t); resetTimers.delete(btn); }
+      }
+
+      return {
+        start(btn, { indeterminate = true } = {}) {
+          if (!ensureChrome(btn)) return;
+          clearTimer(btn);
+          btn.dataset.motionState = 'running';
+          btn.dataset.motionIndeterminate = indeterminate ? 'true' : 'false';
+          btn.dataset.motionHasPct = 'false';
+          btn.style.setProperty('--btn-progress', indeterminate ? '0.25' : '0.06');
+          const pctEl = btn.querySelector('.btn-motion-pct');
+          if (pctEl) pctEl.textContent = '';
+        },
+        progress(btn, pct) {
+          if (!ensureChrome(btn)) return;
+          const clamped = Math.max(0, Math.min(100, Math.round(Number(pct) || 0)));
+          btn.dataset.motionState = 'running';
+          btn.dataset.motionIndeterminate = 'false';
+          btn.dataset.motionHasPct = 'true';
+          btn.style.setProperty('--btn-progress', (clamped / 100).toFixed(3));
+          const pctEl = btn.querySelector('.btn-motion-pct');
+          if (pctEl) pctEl.textContent = `${clamped}%`;
+        },
+        done(btn, label = 'Done', resetMs = 1800) {
+          if (!ensureChrome(btn)) return;
+          clearTimer(btn);
+          btn.dataset.motionIndeterminate = 'false';
+          btn.dataset.motionHasPct = 'false';
+          btn.style.setProperty('--btn-progress', '1');
+          const lblEl = btn.querySelector('.btn-motion-done-label');
+          if (lblEl) lblEl.textContent = label;
+          btn.dataset.motionState = 'done';
+          const timer = setTimeout(() => {
+            btn.dataset.motionState = 'idle';
+            btn.style.setProperty('--btn-progress', '0');
+            resetTimers.delete(btn);
+          }, resetMs);
+          resetTimers.set(btn, timer);
+        },
+        reset(btn) {
+          if (!btn) return;
+          clearTimer(btn);
+          btn.dataset.motionState = 'idle';
+          btn.dataset.motionIndeterminate = 'false';
+          btn.dataset.motionHasPct = 'false';
+          btn.style.setProperty('--btn-progress', '0');
+          const pctEl = btn.querySelector('.btn-motion-pct');
+          if (pctEl) pctEl.textContent = '';
+        }
+      };
+    })();
+
+    // ── Windows Level 2 In-App Auto-Updater Banner Controller ──────────────────
+    let desktopUpdateInfo = null;
+    async function checkDesktopUpdate() {
+      try {
+        const res = await fetch(`${API_BASE}/api/update-check`, { signal: AbortSignal.timeout(4500) });
+        if (!res.ok) return;
+        const data = await res.json();
+        if (!data || !data.available) return;
+        desktopUpdateInfo = data;
+        const banner = document.getElementById('update-available-banner');
+        const txt = document.getElementById('update-banner-text');
+        const btn = document.getElementById('update-now-btn');
+        const link = document.getElementById('update-release-link');
+        if (txt) {
+          txt.textContent = `Local-Folio v${data.latest_version} is available (current: v${data.current_version} • ${data.mode}).`;
+        }
+        if (link && data.release_url) link.href = data.release_url;
+        if (btn) btn.hidden = !data.can_apply;
+        if (banner) { banner.hidden = false; refreshIcons(banner); }
+      } catch (_) {}
+    }
+
+    async function applyDesktopUpdate() {
+      const btn = document.getElementById('update-now-btn');
+      const txt = document.getElementById('update-banner-text');
+      if (!btn || btn.disabled) return;
+      btn.disabled = true;
+      ActionBtnMotion.start(btn, { indeterminate: true });
+      const jobId = generateJobId();
+      startJobProgressPolling(jobId, (p) => {
+        if (p.total > 0) {
+          ActionBtnMotion.progress(btn, p.pct);
+          if (txt && p.detail) txt.textContent = p.detail;
+        }
+      });
+      try {
+        const fd = new FormData();
+        fd.append('job_id', jobId);
+        const res = await fetch(`${API_BASE}/api/apply-update`, { method: 'POST', body: fd });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || data.error) throw new Error(data.error || `Update failed (${res.status})`);
+        ActionBtnMotion.done(btn, 'Updating...', 4000);
+        if (txt) txt.textContent = data.message || 'Update verified. Restarting Local-Folio...';
+        showToast(data.message || 'Update verified. Restarting Local-Folio...', 'success');
+      } catch (err) {
+        ActionBtnMotion.reset(btn);
+        btn.disabled = false;
+        showToast(err.message || 'Auto-update failed', 'error');
+      } finally {
+        stopJobProgressPolling();
+      }
     }
 
     // ── Shared Helpers ───────────────────────────────────────────────────────
@@ -4341,6 +4651,7 @@
 
       if (openWorkspace) {
         pdfInWorkspace = true;
+        ActionBtnMotion.reset(document.getElementById('pdf-run-btn'));
         setElVisible(pdfDirectoryView, false);
         setElVisible(pdfWorkspaceView, true);
         refreshIcons(pdfWorkspaceView);
@@ -4754,6 +5065,7 @@
       let cancelledByUser = false;
 
       runBtn.disabled = true;
+      ActionBtnMotion.start(runBtn, { indeterminate: true });
       cancelBtn.classList.remove('hidden');
       pdfIsRunning = true;
       activeAbortController = new AbortController();
@@ -4790,12 +5102,14 @@
             const pre = batchLabel(bi);
             if (p.total > 0) {
               const label = pre + (p.detail || `Step ${p.current} of ${p.total}`);
+              const overallPct = isBatch ? Math.round(((bi + p.pct / 100) / runQueue.length) * 100) : p.pct;
+              ActionBtnMotion.progress(runBtn, overallPct);
               pdfResultInfo.textContent = `${label} (${p.pct}%)`;
               updateSettingsProgress({
                 active: true,
                 title: `Running: ${meta.title}${isBatch ? ' (Batch)' : ''}`,
                 detail: label,
-                pct: isBatch ? Math.round(((bi + p.pct / 100) / runQueue.length) * 100) : p.pct,
+                pct: overallPct,
                 counts: isBatch ? `${bi}/${runQueue.length} files` : `${p.current}/${p.total}`,
                 indeterminate: false
               });
@@ -5018,6 +5332,7 @@
           const zipBlob = await zip.generateAsync({ type: 'blob' });
           const zipName = `local-folio_${activePdfTool}_batch_${outputs.length}-files.zip`;
           triggerBlobDownload(zipBlob, zipName);
+          ActionBtnMotion.done(runBtn, 'Done!');
           pdfResultInfo.textContent = `Downloaded ${zipName} (${outputs.length}/${runQueue.length} files${failures.length ? `, ${failures.length} failed` : ''}, ${formatBytes(zipBlob.size)})`;
           pdfSessionCompleted = true;
           showToast(failures.length ? `Batch done: ${outputs.length} ok, ${failures.length} failed (see _ERRORS.txt)` : `Batch done: ${outputs.length} files saved as .ZIP`, failures.length ? 'warning' : 'success');
@@ -5033,6 +5348,7 @@
 
         const { blob, filename, res } = outputs[0];
         triggerBlobDownload(blob, filename);
+        ActionBtnMotion.done(runBtn, 'Done!');
 
         const orig = Number(res.headers.get('X-Original-Size') || 0);
         const comp = Number(res.headers.get('X-Compressed-Size') || 0);
@@ -5065,6 +5381,7 @@
           counts: pageCount ? `${pageCount}/${pageCount} pages` : '1/1'
         });
       } catch (err) {
+        ActionBtnMotion.reset(runBtn);
         if (err.name === 'AbortError' || cancelledByUser) {
           pdfResultInfo.textContent = 'Cancelled by user';
           showToast(`${meta.title} cancelled`, 'warning');
@@ -5554,7 +5871,21 @@
       dropZone.addEventListener('click', () => fileInput.click());
       dropZone.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fileInput.click(); } });
       fileInput.addEventListener('change', e => { addFilesToQueue(e.target.files); fileInput.value = ''; });
-      urlConvertForm.addEventListener('submit', e => { e.preventDefault(); if (urlInput.value.trim()) { addUrlToQueue(urlInput.value.trim()); urlInput.value = ''; } });
+      urlConvertForm.addEventListener('submit', e => {
+        e.preventDefault();
+        if (urlInput.value.trim()) {
+          const urlBtn = document.getElementById('convert-url-btn');
+          ActionBtnMotion.done(urlBtn, 'Queued!', 1200);
+          addUrlToQueue(urlInput.value.trim());
+          urlInput.value = '';
+        }
+      });
+
+      document.getElementById('update-now-btn')?.addEventListener('click', applyDesktopUpdate);
+      document.getElementById('dismiss-update-banner-btn')?.addEventListener('click', () => {
+        const b = document.getElementById('update-available-banner');
+        if (b) b.hidden = true;
+      });
 
       queueSearch.addEventListener('input', debounce(renderQueueList, 120));
       statusFilter.addEventListener('change', renderQueueList);
@@ -5566,24 +5897,34 @@
         updateUI();
         showToast('Started new MarkItDown session', 'info');
       });
-      document.getElementById('download-zip-btn').addEventListener('click', async () => {
+      document.getElementById('download-zip-btn').addEventListener('click', async (e) => {
+        const btn = e.currentTarget;
         const done = fileQueue.filter(i => i.status === 'done');
         if (!done.length) return;
-        const zip = new JSZip();
-        done.forEach((it, idx) => zip.file((it.file.name.replace(/[^a-zA-Z0-9._-]/g, '_').replace(/\.[^/.]+$/, '') || `file_${idx+1}`) + '.md', it.markdown));
-        triggerBlobDownload(await zip.generateAsync({ type: 'blob' }), `local-folio_markdown_${Date.now()}.zip`);
+        ActionBtnMotion.start(btn, { indeterminate: true });
+        try {
+          const zip = new JSZip();
+          done.forEach((it, idx) => zip.file((it.file.name.replace(/[^a-zA-Z0-9._-]/g, '_').replace(/\.[^/.]+$/, '') || `file_${idx+1}`) + '.md', it.markdown));
+          const blob = await zip.generateAsync({ type: 'blob' }, (m) => ActionBtnMotion.progress(btn, m.percent));
+          triggerBlobDownload(blob, `local-folio_markdown_${Date.now()}.zip`);
+          ActionBtnMotion.done(btn, 'Exported!');
+        } catch (err) {
+          ActionBtnMotion.reset(btn);
+          showToast(err.message || 'ZIP export failed', 'error');
+        }
       });
       document.getElementById('copy-md-btn').addEventListener('click', () => {
         const it = fileQueue.find(i => i.id === activeFileId);
         if (it?.markdown) { copyToClipboard(it.markdown); showToast('Copied Markdown', 'success'); }
       });
-      document.getElementById('download-single-btn').addEventListener('click', () => {
+      document.getElementById('download-single-btn').addEventListener('click', (e) => {
         const it = fileQueue.find(i => i.id === activeFileId);
         if (!it?.markdown) return;
         triggerBlobDownload(
           new Blob([it.markdown], { type: 'text/markdown;charset=utf-8' }),
           (it.file.name.replace(/\.[^/.]+$/, '') || 'output') + '.md'
         );
+        ActionBtnMotion.done(e.currentTarget, 'Saved!', 1400);
       });
       document.getElementById('toggle-wrap-btn').addEventListener('click', () => { lineWrap = !lineWrap; markdownTextarea.style.whiteSpace = lineWrap ? 'pre-wrap' : 'pre'; });
       tabRawBtn.addEventListener('click', () => { activeTab = 'raw'; renderInspector(); });
@@ -5596,12 +5937,16 @@
       ocrFileInput.addEventListener('change', e => { addFilesToOcrQueue(e.target.files); ocrFileInput.value = ''; });
       ocrModeSingleBtn.addEventListener('click', () => { ocrViewMode = 'single'; updateOcrUI(); });
       ocrModeCombinedBtn.addEventListener('click', () => { ocrViewMode = 'combined'; updateOcrUI(); });
-      document.getElementById('ocr-rerun-btn').addEventListener('click', () => {
+      document.getElementById('ocr-rerun-btn').addEventListener('click', async (e) => {
+        const btn = e.currentTarget;
         const activeItem = ocrQueue.find(i => i.id === activeOcrId);
         if (!activeItem) return;
+        ActionBtnMotion.start(btn, { indeterminate: true });
         activeItem.status = 'pending';
         updateOcrUI();
-        processOcrQueue();
+        await processOcrQueue();
+        if (activeItem.status === 'done') ActionBtnMotion.done(btn, 'Done!');
+        else ActionBtnMotion.reset(btn);
       });
       document.getElementById('ocr-clear-queue-btn').addEventListener('click', () => {
         ocrQueue.forEach(i => { if (i.previewUrl) URL.revokeObjectURL(i.previewUrl); });
@@ -5612,7 +5957,7 @@
         updateOcrUI();
         showToast('Started new OCR session', 'info');
       });
-      document.getElementById('ocr-export-md-btn')?.addEventListener('click', () => {
+      document.getElementById('ocr-export-md-btn')?.addEventListener('click', (e) => {
         const done = ocrQueue.filter(i => i.status === 'done');
         if (!done.length) { showToast('No completed OCR files to export', 'warning'); return; }
         const md = getCombinedOcrMarkdown();
@@ -5620,9 +5965,10 @@
           new Blob([md], { type: 'text/markdown;charset=utf-8' }),
           `local-folio_ocr_batch_${Date.now()}.md`
         );
+        ActionBtnMotion.done(e.currentTarget, 'Exported!');
         showToast(`Exported ${done.length} OCR file(s) as .MD`, 'success');
       });
-      document.getElementById('ocr-download-md-btn')?.addEventListener('click', () => {
+      document.getElementById('ocr-download-md-btn')?.addEventListener('click', (e) => {
         const done = ocrQueue.filter(i => i.status === 'done');
         if (!done.length) { showToast('Run OCR on an image or PDF first', 'warning'); return; }
         if (ocrViewMode === 'combined' && done.length > 1) {
@@ -5630,6 +5976,7 @@
             new Blob([getCombinedOcrMarkdown()], { type: 'text/markdown;charset=utf-8' }),
             `local-folio_ocr_combined_${Date.now()}.md`
           );
+          ActionBtnMotion.done(e.currentTarget, 'Saved!', 1400);
           showToast(`Exported ${done.length} OCR file(s) as .MD`, 'success');
           return;
         }
@@ -5639,6 +5986,7 @@
           new Blob([formatOcrItemAsMarkdown(activeItem)], { type: 'text/markdown;charset=utf-8' }),
           `${stem}.md`
         );
+        ActionBtnMotion.done(e.currentTarget, 'Saved!', 1400);
         showToast(`Exported ${stem}.md`, 'success');
       });
       const toggleOcrReview = () => {
@@ -5647,7 +5995,7 @@
       };
       ocrReviewToggleBtn?.addEventListener('click', toggleOcrReview);
       ocrLowConfBannerBtn?.addEventListener('click', toggleOcrReview);
-      document.getElementById('ocr-export-xlsx-btn')?.addEventListener('click', () => {
+      document.getElementById('ocr-export-xlsx-btn')?.addEventListener('click', (e) => {
         const done = ocrQueue.filter(i => i.status === 'done');
         if (!done.length) { showToast('No completed OCR files to export', 'warning'); return; }
         const sheets = done.map((it, idx) => ({
@@ -5657,9 +6005,10 @@
             : (it.text ? it.text.split('\n').map(l => l.trim()).filter(Boolean).map(l => l.split(/\t+|\s{2,}/)) : [])
         }));
         exportRowsToXlsxDownload(sheets, `local-folio_ocr_tables_${Date.now()}.xlsx`);
+        ActionBtnMotion.done(e.currentTarget, 'Exported!');
         showToast(`Exported ${done.length} OCR table sheet(s) as .XLSX`, 'success');
       });
-      document.getElementById('ocr-download-xlsx-btn')?.addEventListener('click', () => {
+      document.getElementById('ocr-download-xlsx-btn')?.addEventListener('click', (e) => {
         const done = ocrQueue.filter(i => i.status === 'done');
         if (!done.length) { showToast('Run OCR on an image or PDF first', 'warning'); return; }
         if (ocrViewMode === 'combined' && done.length > 1) {
@@ -5670,6 +6019,7 @@
               : (it.text ? it.text.split('\n').map(l => l.trim()).filter(Boolean).map(l => l.split(/\t+|\s{2,}/)) : [])
           }));
           exportRowsToXlsxDownload(sheets, `local-folio_ocr_combined_${Date.now()}.xlsx`);
+          ActionBtnMotion.done(e.currentTarget, 'Saved!', 1400);
           showToast(`Exported ${done.length} OCR sheet(s) as .XLSX`, 'success');
           return;
         }
@@ -5679,30 +6029,41 @@
           ? activeItem.tableRows
           : (activeItem.text ? activeItem.text.split('\n').map(l => l.trim()).filter(Boolean).map(l => l.split(/\t+|\s{2,}/)) : []);
         exportRowsToXlsxDownload([{ name: stem, rows }], `${stem}.xlsx`);
+        ActionBtnMotion.done(e.currentTarget, 'Saved!', 1400);
         showToast(`Exported ${stem}.xlsx`, 'success');
       });
-      document.getElementById('ocr-export-zip-btn').addEventListener('click', async () => {
+      document.getElementById('ocr-export-zip-btn').addEventListener('click', async (e) => {
+        const btn = e.currentTarget;
         const done = ocrQueue.filter(i => i.status === 'done');
         if (!done.length) { showToast('No completed OCR files to export', 'warning'); return; }
-        const zip = new JSZip();
-        done.forEach((it, idx) => {
-          const base = it.file.name.replace(/[^a-zA-Z0-9._-]/g, '_').replace(/\.[^/.]+$/, '') || `image_${idx + 1}`;
-          zip.file(`${base}.txt`, it.text || '');
-        });
-        zip.file('_ALL_COMBINED.txt', getCombinedOcrText());
-        triggerBlobDownload(await zip.generateAsync({ type: 'blob' }), `local-folio_ocr_batch_${Date.now()}.zip`);
-        showToast(`Exported ${done.length} OCR text files as .ZIP`, 'success');
+        ActionBtnMotion.start(btn, { indeterminate: true });
+        try {
+          const zip = new JSZip();
+          done.forEach((it, idx) => {
+            const base = it.file.name.replace(/[^a-zA-Z0-9._-]/g, '_').replace(/\.[^/.]+$/, '') || `image_${idx + 1}`;
+            zip.file(`${base}.txt`, it.text || '');
+          });
+          zip.file('_ALL_COMBINED.txt', getCombinedOcrText());
+          const blob = await zip.generateAsync({ type: 'blob' }, (m) => ActionBtnMotion.progress(btn, m.percent));
+          triggerBlobDownload(blob, `local-folio_ocr_batch_${Date.now()}.zip`);
+          ActionBtnMotion.done(btn, 'Exported!');
+          showToast(`Exported ${done.length} OCR text files as .ZIP`, 'success');
+        } catch (err) {
+          ActionBtnMotion.reset(btn);
+          showToast(err.message || 'ZIP export failed', 'error');
+        }
       });
       document.getElementById('ocr-copy-btn').addEventListener('click', () => {
         if (ocrOutputTextarea.value) { copyToClipboard(ocrOutputTextarea.value); showToast('Copied OCR text', 'success'); }
       });
-      document.getElementById('ocr-download-txt-btn').addEventListener('click', () => {
+      document.getElementById('ocr-download-txt-btn').addEventListener('click', (e) => {
         if (!ocrOutputTextarea.value) return;
         const activeItem = ocrQueue.find(i => i.id === activeOcrId);
         const filename = ocrViewMode === 'combined'
           ? `local-folio_ocr_combined_${Date.now()}.txt`
           : (((activeItem?.file.name || 'ocr_output').replace(/\.[^/.]+$/, '')) + '.txt');
         triggerBlobDownload(new Blob([ocrOutputTextarea.value], { type: 'text/plain;charset=utf-8' }), filename);
+        ActionBtnMotion.done(e.currentTarget, 'Saved!', 1400);
       });
 
       // PDF Toolkit view (iLovePDF Directory + Focused Workspace)
