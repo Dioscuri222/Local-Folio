@@ -1,10 +1,70 @@
 # -*- mode: python ; coding: utf-8 -*-
 """PyInstaller --onedir specification for Local-Folio Portable Windows (.exe)."""
 
+import os
+import re
 from pathlib import Path
 from PyInstaller.utils.hooks import collect_all, collect_data_files
 
 ROOT = Path(SPECPATH).resolve()
+
+
+def _build_win_version_info():
+    """Construct Windows PE VersionInfo metadata for Local-Folio.exe."""
+    try:
+        from PyInstaller.utils.win32.versioninfo import (
+            FixedFileInfo,
+            StringFileInfo,
+            StringStruct,
+            StringTable,
+            VarFileInfo,
+            VarStruct,
+            VSVersionInfo,
+        )
+    except Exception:
+        return None
+
+    raw_ver = os.environ.get("LOCAL_FOLIO_VERSION", "1.0.0").strip().lstrip("v")
+    nums = [int(x) for x in re.findall(r"\d+", raw_ver)[:4]]
+    while len(nums) < 4:
+        nums.append(0)
+    ver_tuple = tuple(nums[:4])
+    ver_str = ".".join(str(x) for x in ver_tuple[:3])
+
+    return VSVersionInfo(
+        ffi=FixedFileInfo(
+            filevers=ver_tuple,
+            prodvers=ver_tuple,
+            mask=0x3F,
+            flags=0x0,
+            OS=0x40004,
+            fileType=0x1,
+            subtype=0x0,
+            date=(0, 0),
+        ),
+        kids=[
+            StringFileInfo(
+                [
+                    StringTable(
+                        "040904B0",
+                        [
+                            StringStruct("CompanyName", "Local-Folio Contributors"),
+                            StringStruct("FileDescription", "Local-Folio — Local Offline PDF, OCR & Markdown Suite"),
+                            StringStruct("FileVersion", ver_str),
+                            StringStruct("InternalName", "Local-Folio"),
+                            StringStruct("OriginalFilename", "Local-Folio.exe"),
+                            StringStruct("ProductName", "Local-Folio"),
+                            StringStruct("ProductVersion", ver_str),
+                        ],
+                    )
+                ]
+            ),
+            VarFileInfo([VarStruct("Translation", [1033, 1200])]),
+        ],
+    )
+
+
+_version_info = _build_win_version_info()
 
 datas = [
     (str(ROOT / "local-folio.html"), "."),
@@ -56,6 +116,9 @@ a = Analysis(
         "torchvision",
         "torchaudio",
         "transformers",
+        "datasets",
+        "pyarrow",
+        "hf_xet",
         "speech_recognition",
         "pydub",
         "scipy",
@@ -83,6 +146,7 @@ exe = EXE(
     console=False,
     disable_windowed_traceback=False,
     icon=str(ROOT / "assets" / "local-folio.ico"),
+    version=_version_info,
 )
 
 coll = COLLECT(

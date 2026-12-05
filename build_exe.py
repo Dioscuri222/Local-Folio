@@ -70,16 +70,19 @@ def find_iscc() -> Optional[Path]:
     return None
 
 
-def build_pyinstaller() -> Path:
+def build_pyinstaller(version: str = "1.0.0") -> Path:
     icon_path = ROOT / "assets" / "local-folio.ico"
     if not icon_path.exists():
         print("Generating brand icon...")
         subprocess.run([sys.executable, str(ROOT / "scripts" / "generate_icon.py")], check=True)
 
-    print("Running PyInstaller (--onedir)...")
+    print(f"Running PyInstaller (--onedir, version {version})...")
+    env = os.environ.copy()
+    env["LOCAL_FOLIO_VERSION"] = version
     subprocess.run(
         [sys.executable, "-m", "PyInstaller", "--noconfirm", "--clean", str(ROOT / "local_folio.spec")],
         cwd=str(ROOT),
+        env=env,
         check=True,
     )
 
@@ -136,7 +139,7 @@ def main() -> int:
     parser.add_argument("--version", default="1.0.0", help="AppVersion passed to Inno Setup.")
     args = parser.parse_args()
 
-    exe_path = build_pyinstaller()
+    exe_path = build_pyinstaller(version=args.version)
     checksum_lines: List[str] = [f"{sha256_file(exe_path)}  Local-Folio/Local-Folio.exe"]
 
     if args.mode in ("portable", "all"):
