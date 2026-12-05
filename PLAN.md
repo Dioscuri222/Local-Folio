@@ -68,6 +68,6 @@
 
 - [x] **Audit Kelayakan Rust (`PyO3`) untuk `Local-Folio`** — diputuskan **tetap di Python** karena engine berat (`ONNX Runtime`, `OpenCV`, `MuPDF`, `PDFium`, `qpdf`) sudah berjalan di C/C++. *(Opsional jangka panjang: `Tauri` hanya sebagai pengganti launcher Tkinter jika dibutuhkan).*
 - [x] **Optimasi Startup Backend (Fokus Backend-Only, Tanpa Perubahan Frontend):**
-  - [x] **Lazy Import Library Berat:** `_LazyModule` + `from __future__ import annotations` di `local_folio_server.py` & `pdf_extended_routes.py` (cold import turun dari `4.615s` → `0.747s`, **~84% lebih cepat**)
+  - [x] **Lazy Import Library Berat:** `_LazyModule` + `from __future__ import annotations` di `local_folio_server.py` & `pdf_extended_routes.py` (cold import turun dari `4.615s` → `0.747s`, **~84% lebih cepat**) + `collect_all` di `local_folio.spec` untuk seluruh paket lazy-loaded (`pypdf`, `pikepdf`, `pymupdf`, `openpyxl`, `pptx`, `pdf2docx`, `PIL`, `numpy`) agar tidak pernah hilang di build `.exe`
   - [x] **Background Pre-Warm Thread:** FastAPI `_lifespan` melakukan pre-load `PIL.Image`, `pymupdf`, `pypdf`, dan `markitdown` di background thread 350ms setelah server ready
   - [x] **Percepat Health Probe (`desktop_launcher.py`):** interval `_probe_health` dipercepat dari `0.15s` → `0.05s`
