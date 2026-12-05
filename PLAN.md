@@ -24,15 +24,15 @@
 
 ## 2. Akurasi OCR & MarkItDown (`local_folio_server.py` & `local-folio.html`)
 
-- [x] **Preset Mode UI (`Document / Photo` vs `Screenshot / Dark Mode / Code`)** *(sudah ada di working tree, belum di-commit)*
-- [x] **Dual-Pass Dark-Mode Screenshot (`_build_screenshot_enhanced_image`)** *(sudah ada di working tree)*
-- [x] **Small-Image Upscale (`min height 48px`) + Edge-Color Padding (`24px`)** *(sudah ada di working tree — naikkan akurasi karakter SROIE 41.7% → 69.6%)*
-- [x] **Toggle Opsional `Smart Fix (Ollama)` (`_smart_fix_ocr_text`)** *(sudah ada di working tree)*
-- [x] **Skrip Audit Otomatis CER/WER (`scripts/audit_ocr.py`)** *(sudah ada di working tree)*
-- [x] **Export `.md` di Tab OCR (`local-folio.html`)** — heading per file/halaman + tabel Markdown dari `table_rows`
-- [x] **MarkItDown Per-Page OCR Fallback (`local_folio_server.py`)** — OCR otomatis per halaman PDF yang teksnya kosong + toggle **Force OCR** & OCR gambar di DOCX/PPTX
-- [x] **UI Low-Confidence Highlighting** — menandai baris hasil OCR dengan confidence `< 80%` untuk review cepat (`lines_meta` + Review panel)
-- [x] **Audit Dataset Halaman Utuh** — benchmark memakai `naver-clova-ix/cord-v2` (10 sampel: Avg CER `17.53%`, Exact Match `1/10`, laporan di `scripts/audit_output_cord/report.md`)
+- [x] **Preset Mode UI (`Document / Photo` vs `Screenshot / Dark Mode / Code`)**
+- [x] **Dual-Pass Dark-Mode Screenshot (`_build_screenshot_enhanced_image`, termasuk rotasi manual)** (`97f529d`)
+- [x] **Small-Image Upscale (`min height 48px`) + Edge-Color Padding (`24px`)** *(naikkan akurasi karakter SROIE 41.7% → 69.6%)*
+- [x] **Toggle Opsional `Smart Fix (Ollama)` (`_smart_fix_ocr_text`)**
+- [x] **Skrip Audit Otomatis CER/WER (`scripts/audit_ocr.py`)** (`2621a6a`)
+- [x] **Export `.md` di Tab OCR (`local-folio.html`)** — heading per file/halaman + tabel Markdown dari `table_rows` (`eba9ab1`)
+- [x] **MarkItDown Per-Page OCR Fallback (`local_folio_server.py`)** — OCR otomatis per halaman PDF yang teksnya kosong + toggle **Force OCR** & OCR gambar di DOCX/PPTX (`97f529d`, `eba9ab1`)
+- [x] **UI Low-Confidence Highlighting** — menandai baris hasil OCR dengan confidence `< 80%` untuk review cepat (`lines_meta` + Review panel, `97f529d`, `eba9ab1`)
+- [x] **Audit Dataset Halaman Utuh** — benchmark memakai `naver-clova-ix/cord-v2` (10 sampel: Avg CER `17.53%`, Exact Match `1/10`, laporan di `scripts/audit_output_cord/report.md`, `2621a6a`)
 
 ---
 
