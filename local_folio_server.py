@@ -1475,7 +1475,7 @@ async def pdf_to_images(
 async def pdf_from_images(
     files: List[UploadFile] = File(...),
     orientation: str = Form("portrait"),  # "portrait" | "landscape"
-    page_size: str = Form("a4"),          # "fit" | "a4" | "letter"
+    page_size: str = Form("fit"),         # "fit" | "a4" | "letter"
     margin: str = Form("none"),           # "none" | "small" | "big"
     merge_all: bool = Form(True),
     job_id: Optional[str] = Form(None),
