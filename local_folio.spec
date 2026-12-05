@@ -56,6 +56,8 @@ a = Analysis(
         "torchvision",
         "torchaudio",
         "transformers",
+        "speech_recognition",
+        "pydub",
         "scipy",
         "matplotlib",
         "pytest",
