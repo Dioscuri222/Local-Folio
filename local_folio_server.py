@@ -81,7 +81,7 @@ def _resolve_app_version() -> str:
         txt = ver_file.read_text(encoding="utf-8", errors="ignore").strip().lstrip("v")
         if txt:
             return txt
-    return "1.1.1"
+    return "1.1.2"
 
 
 APP_VERSION = _resolve_app_version()
@@ -197,38 +197,61 @@ def _download_github_asset(url: str, dest: Path, job_id: Optional[str], label: s
 
 
 def _launch_windows_update(asset_path: Path, mode: str, app_dir: Path) -> None:
-    creationflags = (
-        getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
-        | getattr(subprocess, "DETACHED_PROCESS", 0)
-    )
+    new_group = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+    no_window = getattr(subprocess, "CREATE_NO_WINDOW", 0)
     if mode == "installed":
         subprocess.Popen(
             [str(asset_path), "/SILENT", "/CLOSEAPPLICATIONS", "/RESTARTAPPLICATIONS"],
-            creationflags=creationflags,
+            creationflags=new_group,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
             close_fds=True,
         )
     else:
         ps_script = asset_path.parent / "apply_portable_update.ps1"
+        ps_log = asset_path.parent / "update.log"
         pid = os.getpid()
         zip_str = str(asset_path).replace("'", "''")
         app_str = str(app_dir).replace("'", "''")
         stage_str = str(asset_path.parent / "stage").replace("'", "''")
         tmp_root_str = str(asset_path.parent).replace("'", "''")
+        log_str = str(ps_log).replace("'", "''")
         ps_body = f"""$ErrorActionPreference = 'Stop'
-try {{ Wait-Process -Id {pid} -Timeout 30 -ErrorAction SilentlyContinue }} catch {{}}
-Start-Sleep -Milliseconds 600
-if (Test-Path '{stage_str}') {{ Remove-Item -Recurse -Force '{stage_str}' }}
-Expand-Archive -Path '{zip_str}' -DestinationPath '{stage_str}' -Force
-$src = Join-Path '{stage_str}' 'Local-Folio'
-if (-not (Test-Path $src)) {{ $src = '{stage_str}' }}
-Get-ChildItem -Path $src -Force | ForEach-Object {{
-    if ($_.Name -ne 'logs') {{
-        Copy-Item -Path $_.FullName -Destination '{app_str}' -Recurse -Force
+$cleanTemp = $false
+Start-Transcript -Path '{log_str}' -Force | Out-Null
+try {{
+    try {{ Wait-Process -Id {pid} -Timeout 30 -ErrorAction SilentlyContinue }} catch {{}}
+    Start-Sleep -Milliseconds 900
+    if (Test-Path '{stage_str}') {{ Remove-Item -Recurse -Force '{stage_str}' }}
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    [System.IO.Compression.ZipFile]::ExtractToDirectory('{zip_str}', '{stage_str}')
+    $src = Join-Path '{stage_str}' 'Local-Folio'
+    if (-not (Test-Path $src)) {{ $src = '{stage_str}' }}
+    for ($attempt = 1; $attempt -le 5; $attempt++) {{
+        try {{
+            Get-ChildItem -Path $src -Force | ForEach-Object {{
+                if ($_.Name -ne 'logs') {{
+                    Copy-Item -Path $_.FullName -Destination '{app_str}' -Recurse -Force
+                }}
+            }}
+            break
+        }} catch {{
+            if ($attempt -ge 5) {{ throw }}
+            Start-Sleep -Seconds 1
+        }}
     }}
+    $exe = Join-Path '{app_str}' 'Local-Folio.exe'
+    if (Test-Path $exe) {{
+        Start-Process -FilePath $exe -WorkingDirectory '{app_str}'
+    }}
+    $cleanTemp = $true
+}} finally {{
+    try {{ Stop-Transcript | Out-Null }} catch {{}}
 }}
-$exe = Join-Path '{app_str}' 'Local-Folio.exe'
-if (Test-Path $exe) {{ Start-Process -FilePath $exe -WorkingDirectory '{app_str}' }}
-try {{ Remove-Item -Recurse -Force '{tmp_root_str}' -ErrorAction SilentlyContinue }} catch {{}}
+if ($cleanTemp) {{
+    try {{ Remove-Item -Recurse -Force '{tmp_root_str}' -ErrorAction SilentlyContinue }} catch {{}}
+}}
 """
         ps_script.write_text(ps_body, encoding="utf-8")
         subprocess.Popen(
@@ -242,7 +265,10 @@ try {{ Remove-Item -Recurse -Force '{tmp_root_str}' -ErrorAction SilentlyContinu
                 "-File",
                 str(ps_script),
             ],
-            creationflags=creationflags,
+            creationflags=new_group | no_window,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
             close_fds=True,
         )
 
@@ -251,7 +277,7 @@ try {{ Remove-Item -Recurse -Force '{tmp_root_str}' -ErrorAction SilentlyContinu
         if callable(_desktop_shutdown_callback):
             try:
                 _desktop_shutdown_callback()
-                return
+                time.sleep(2.5)
             except Exception:
                 pass
         os._exit(0)
