@@ -57,6 +57,10 @@
 
 ---
 
-## 4. Arsitektur Backend (Catatan Keputusan)
+## 4. Arsitektur & Performa Backend (`local_folio_server.py`, `pdf_extended_routes.py`, `desktop_launcher.py`)
 
 - [x] **Audit Kelayakan Rust (`PyO3`) untuk `Local-Folio`** — diputuskan **tetap di Python** karena engine berat (`ONNX Runtime`, `OpenCV`, `MuPDF`, `PDFium`, `qpdf`) sudah berjalan di C/C++. *(Opsional jangka panjang: `Tauri` hanya sebagai pengganti launcher Tkinter jika dibutuhkan).*
+- [ ] **Optimasi Startup Backend (Fokus Backend-Only, Tanpa Perubahan Frontend):**
+  - [ ] **Lazy Import Library Berat:** Pindahkan import top-level `rapidocr_onnxruntime`/`rapidocr`, `markitdown`, `pymupdf`, `pypdfium2`, `pdfplumber`, `pikepdf`, `openpyxl`, `python-pptx`, `numpy`, dan `PIL` di `local_folio_server.py` & `pdf_extended_routes.py` ke dalam fungsi/endpoint yang memakainya agar Uvicorn & `/api/health` siap dalam <1 detik
+  - [ ] **Background Pre-Warm Thread:** Setelah server `READY` dan browser terbuka, lakukan pre-load modul inti secara bertahap di background thread agar klik pertama tetap responsif
+  - [ ] **Percepat Health Probe (`desktop_launcher.py`):** Kurangi interval `_probe_health` dari `0.15s` ke `0.05s` agar deteksi server ready lebih sigap
