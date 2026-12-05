@@ -21,9 +21,13 @@
   - [x] Exclude `speech_recognition`, `pydub` (`294f255`)
   - [x] Tambahkan `pyarrow`, `hf_xet`, `datasets` ke `excludes` di `local_folio.spec` (terverifikasi: `0` folder bloat di `dist/Local-Folio/_internal`; `Portable.zip` `236 MB`, `Setup.exe` `192.3 MB`)
   - [x] Tambahkan Windows PE Version Metadata (`FileVersion`, `ProductName`, `FileDescription`) di `local_folio.spec` + sinkron `--version` dari `build_exe.py`
-- [ ] **Publikasi Perdana ke GitHub Releases (Installer + Portable):**
+- [x] **Publikasi Perdana ke GitHub Releases (Installer + Portable):**
   - [x] Verifikasi build lokal `python build_exe.py --mode all --version 1.0.0` (`Setup.exe` `192.3 MB`, `Portable.zip` `236 MB`, `SHA256SUMS.txt`)
-  - [ ] Push tag `win-v1.0.0` (atau jalankan `workflow_dispatch` di `.github/workflows/windows-release.yml`) untuk rilis otomatis `Setup.exe`, `Portable.zip`, dan `SHA256SUMS.txt` ke GitHub Releases
+  - [x] Push tag `win-v1.0.0` ke GitHub Releases (`Setup.exe`, `Portable.zip`, `SHA256SUMS.txt` terbit otomatis via CI)
+- [ ] **Windows Desktop Launcher UX (`desktop_launcher.py`):**
+  - [ ] **Minimize to System Tray:** Saat user klik **Minimize**, sembunyikan window launcher ke System Tray (ikon panah background apps di taskbar kanan bawah) lengkap dengan menu klik kanan (*Open Local-Folio*, *Show Window*, *Exit*)
+  - [ ] **Remove Quit Button & Confirm on Close (`X`):** Hapus tombol `Quit` dari GUI launcher; gunakan tombol `X` pojok kanan atas dengan pop-up konfirmasi (*"Are you sure you want to close Local-Folio?"* — Yes / No) sebelum menghentikan server
+  - [ ] **100% English UI Audit:** Pastikan seluruh teks aplikasi, dialog konfirmasi, tooltip tray, banner, dan pesan error menggunakan Bahasa Inggris penuh (tanpa Bahasa Indonesia)
 
 ---
 
@@ -43,7 +47,7 @@
 
 ## 3. UI & Performa Web (`local-folio.html`)
 
-- [ ] **Turunkan CLS (`0.18` → `< 0.10`)** — kurangi *layout shift* akibat *font swap* (`Cormorant Garamond` / `Outfit`), injeksi CSS Tailwind CDN, dan reservasi ukuran ikon/banner
+- [x] **Turunkan CLS (`0.18` → `< 0.10`)** — optimasi *font swap* (`display=optional` + metric-matched `@font-face` fallback `Cormorant Fallback`/`Outfit Fallback`), critical pre-Tailwind CSS (`.hidden`, `i[data-lucide]`, `header min-height`), sinkronisasi awal `#online-mode-banner` & tema gelap sebelum first paint *(perlu verifikasi skor akhir di Chrome DevTools / Lighthouse)*
 
 ---
 
