@@ -549,7 +549,7 @@ def main() -> int:
             break
         if not server_thread.is_alive():
             break
-        time.sleep(0.15)
+        time.sleep(0.05)
 
     if not ready:
         server.should_exit = True
