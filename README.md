@@ -14,6 +14,10 @@
   2. **Local Batch Image & PDF OCR** - Offline batch text extraction from `.jpg`, `.jpeg`, `.png`, `.webp`, `.bmp`, and scanned `.pdf` using RapidOCR (ONNX) with smart auto-orientation (`0° / 90° / 180° / 270°`), combined view, and `.ZIP` export.
   3. **Local PDF Toolkit (29 Tools)** - Organize (Merge, Split, Remove Pages, Organize with thumbnails, Rotate, Crop), Optimize (Compress, Repair, Smart Hybrid OCR PDF, PDF to PDF/A), Convert (PDF <-> Word, PowerPoint, Excel, JPG/PNG, Markdown, HTML/URL to PDF), Edit & Review (Watermark, Page Numbers, Sign PDF, Compare PDF), Security (Protect, Unlock, Permanent Redact), and AI & Workflows (AI Summarizer via local/cloud LLM, Custom Multi-Step Workflow Builder).
 
+## Architecture
+
+![Local-Folio Architecture](assets/architecture_figcraft.png)
+
 <img width="1919" height="944" alt="image" src="https://github.com/user-attachments/assets/0db68bab-8c85-4a20-b140-931498d58976" />
 <img width="1918" height="943" alt="image" src="https://github.com/user-attachments/assets/3409bcbc-21fa-4f2b-958b-3ce7de094927" />
 <img width="1919" height="939" alt="image" src="https://github.com/user-attachments/assets/0fbae7f9-dd7e-42b6-a439-beaebd372983" />
