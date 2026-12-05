@@ -92,6 +92,7 @@ def build_pyinstaller(version: str = "1.0.0") -> Path:
 
     shutil.copy2(ROOT / "README.md", APP_OUT_DIR / "README.md")
     (APP_OUT_DIR / "THIRD_PARTY_NOTICES.txt").write_text(THIRD_PARTY_NOTICES, encoding="utf-8")
+    (APP_OUT_DIR / "app_version.txt").write_text(f"{version}\n", encoding="utf-8")
     return exe_path
 
 
@@ -136,7 +137,7 @@ def main() -> int:
         default="all",
         help="Build target: portable (.zip), installer (Setup.exe), or all (default).",
     )
-    parser.add_argument("--version", default="1.0.0", help="AppVersion passed to Inno Setup.")
+    parser.add_argument("--version", default="1.1.0", help="AppVersion passed to PyInstaller and Inno Setup.")
     args = parser.parse_args()
 
     exe_path = build_pyinstaller(version=args.version)
