@@ -17,6 +17,9 @@
   - [x] `POST /api/apply-update` (unduh `Setup.exe` / `Portable.zip` + verifikasi `SHA256SUMS.txt` & validasi host GitHub)
   - [x] Eksekusi update tanpa browser (`Setup.exe /SILENT /CLOSEAPPLICATIONS /RESTARTAPPLICATIONS` untuk Installed, script PowerShell `%TEMP%` untuk Portable)
   - [x] Banner UI *"Update Available — Update Now"* (100% English) di `local-folio.html`
+- [ ] **Windows Level 3 Delta / App-Core Patch Update (Hemat Kuota):**
+  - [ ] Terbitkan aset `Local-Folio-AppPatch.zip` (atau binary delta via Velopack) di CI saat `requirements.txt` tidak berubah — hanya berisi `Local-Folio.exe`, `app_version.txt`, `local-folio.html`, dan modul aplikasi tanpa mengunduh ulang `cv2`/`onnxruntime`/`pymupdf` (~285 MB)
+  - [ ] `/api/update-check` & `/api/apply-update` memprioritaskan `AppPatch.zip` jika cocok dengan baseline dependensi, dengan fallback otomatis ke paket penuh `Setup.exe`/`Portable.zip`
 - [x] **Pemangkasan Ukuran `.exe` (`local_folio.spec` / clean `.venv`):**
   - [x] Exclude `speech_recognition`, `pydub` (`294f255`)
   - [x] Tambahkan `pyarrow`, `hf_xet`, `datasets` ke `excludes` di `local_folio.spec` (terverifikasi: `0` folder bloat di `dist/Local-Folio/_internal`; `Portable.zip` `236 MB`, `Setup.exe` `192.3 MB`)
