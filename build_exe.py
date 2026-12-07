@@ -14,6 +14,8 @@ ROOT = Path(__file__).resolve().parent
 DIST_DIR = ROOT / "dist"
 APP_OUT_DIR = DIST_DIR / "Local-Folio"
 ZIP_OUT_PATH = DIST_DIR / "Local-Folio-Windows-x64-Portable.zip"
+PATCH_OUT_PATH = DIST_DIR / "Local-Folio-Windows-x64-AppPatch.zip"
+DEPS_HASH_OUT_PATH = DIST_DIR / "deps_hash.txt"
 SETUP_OUT_PATH = DIST_DIR / "Local-Folio-Windows-x64-Setup.exe"
 SHA_OUT_PATH = DIST_DIR / "SHA256SUMS.txt"
 ISS_PATH = ROOT / "packaging" / "windows" / "local_folio.iss"
@@ -70,7 +72,15 @@ def find_iscc() -> Optional[Path]:
     return None
 
 
-def build_pyinstaller(version: str = "1.0.0") -> Path:
+def compute_deps_hash() -> str:
+    req_path = ROOT / "requirements.txt"
+    if not req_path.is_file():
+        return ""
+    norm = req_path.read_text(encoding="utf-8", errors="replace").replace("\r\n", "\n")
+    return hashlib.sha256(norm.encode("utf-8")).hexdigest()
+
+
+def build_pyinstaller(version: str = "1.3.0") -> Path:
     icon_path = ROOT / "assets" / "local-folio.ico"
     if not icon_path.exists():
         print("Generating brand icon...")
@@ -93,7 +103,43 @@ def build_pyinstaller(version: str = "1.0.0") -> Path:
     shutil.copy2(ROOT / "README.md", APP_OUT_DIR / "README.md")
     (APP_OUT_DIR / "THIRD_PARTY_NOTICES.txt").write_text(THIRD_PARTY_NOTICES, encoding="utf-8")
     (APP_OUT_DIR / "app_version.txt").write_text(f"{version}\n", encoding="utf-8")
+    deps_hash = compute_deps_hash()
+    if deps_hash:
+        (APP_OUT_DIR / "deps_hash.txt").write_text(f"{deps_hash}\n", encoding="utf-8")
+        DEPS_HASH_OUT_PATH.write_text(f"{deps_hash}\n", encoding="utf-8")
     return exe_path
+
+
+def package_app_patch() -> Path:
+    """Create a lightweight App-Core Patch ZIP (skips heavy native engines like cv2/onnxruntime/pymupdf)."""
+    if PATCH_OUT_PATH.exists():
+        PATCH_OUT_PATH.unlink()
+    root_allow = {
+        "Local-Folio.exe",
+        "app_version.txt",
+        "deps_hash.txt",
+        "README.md",
+        "THIRD_PARTY_NOTICES.txt",
+    }
+    internal_dir = APP_OUT_DIR / "_internal"
+    print(f"Packaging {PATCH_OUT_PATH.name} (app-core delta patch)...")
+    with zipfile.ZipFile(PATCH_OUT_PATH, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6) as zf:
+        for fname in sorted(root_allow):
+            fp = APP_OUT_DIR / fname
+            if fp.is_file():
+                zf.write(fp, (Path("Local-Folio") / fname).as_posix())
+        if internal_dir.is_dir():
+            for rel_name in ("local-folio.html", "base_library.zip"):
+                fp = internal_dir / rel_name
+                if fp.is_file():
+                    zf.write(fp, (Path("Local-Folio") / "_internal" / rel_name).as_posix())
+            assets_dir = internal_dir / "assets"
+            if assets_dir.is_dir():
+                for item in sorted(assets_dir.rglob("*")):
+                    if item.is_file():
+                        arc = Path("Local-Folio") / item.relative_to(APP_OUT_DIR)
+                        zf.write(item, arc.as_posix())
+    return PATCH_OUT_PATH
 
 
 def package_portable() -> Path:
@@ -137,11 +183,16 @@ def main() -> int:
         default="all",
         help="Build target: portable (.zip), installer (Setup.exe), or all (default).",
     )
-    parser.add_argument("--version", default="1.2.0", help="AppVersion passed to PyInstaller and Inno Setup.")
+    parser.add_argument("--version", default="1.3.0", help="AppVersion passed to PyInstaller and Inno Setup.")
     args = parser.parse_args()
 
     exe_path = build_pyinstaller(version=args.version)
     checksum_lines: List[str] = [f"{sha256_file(exe_path)}  Local-Folio/Local-Folio.exe"]
+
+    patch_path = package_app_patch()
+    checksum_lines.append(f"{sha256_file(patch_path)}  {patch_path.name}")
+    if DEPS_HASH_OUT_PATH.is_file():
+        checksum_lines.append(f"{sha256_file(DEPS_HASH_OUT_PATH)}  {DEPS_HASH_OUT_PATH.name}")
 
     if args.mode in ("portable", "all"):
         zip_path = package_portable()

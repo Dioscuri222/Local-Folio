@@ -58,4 +58,6 @@ jobs:
           files: |
             dist/Local-Folio-Windows-x64-Portable.zip
             dist/Local-Folio-Windows-x64-Setup.exe
+            dist/Local-Folio-Windows-x64-AppPatch.zip
+            dist/deps_hash.txt
             dist/SHA256SUMS.txt
