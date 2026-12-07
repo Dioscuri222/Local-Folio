@@ -81,7 +81,7 @@ def _resolve_app_version() -> str:
         txt = ver_file.read_text(encoding="utf-8", errors="ignore").strip().lstrip("v")
         if txt:
             return txt
-    return "1.2.0"
+    return "1.3.0"
 
 
 APP_VERSION = _resolve_app_version()
@@ -156,6 +156,52 @@ def _fetch_latest_win_release(timeout: float = 3.0) -> Optional[Dict[str, Any]]:
             best_ver = ver
             best_rel = rel
     return best_rel
+
+
+def _read_local_deps_hash() -> Optional[str]:
+    p = _resolve_app_dir() / "deps_hash.txt"
+    if not p.is_file():
+        return None
+    val = p.read_text(encoding="utf-8", errors="ignore").strip().lower()
+    return val if re.fullmatch(r"[a-f0-9]{64}", val) else None
+
+
+def _fetch_remote_deps_hash(url: str, timeout: float = 3.0) -> Optional[str]:
+    try:
+        safe_url = _validate_github_asset_url(url)
+        req = urllib.request.Request(
+            safe_url,
+            headers={"User-Agent": f"Local-Folio/{APP_VERSION}"},
+            method="GET",
+        )
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            val = resp.read(256).decode("utf-8", errors="ignore").strip().lower()
+        return val if re.fullmatch(r"[a-f0-9]{64}", val) else None
+    except Exception:
+        return None
+
+
+def _select_update_asset(
+    assets: Dict[str, str],
+    mode: str,
+    timeout: float = 3.0,
+) -> Tuple[str, Optional[str], str]:
+    """Prefer lightweight AppPatch.zip when deps_hash matches; otherwise fall back to full package."""
+    patch_name = "Local-Folio-Windows-x64-AppPatch.zip"
+    local_hash = _read_local_deps_hash()
+    patch_url = assets.get(patch_name.lower())
+    remote_hash_url = assets.get("deps_hash.txt")
+    if local_hash and patch_url and remote_hash_url:
+        remote_hash = _fetch_remote_deps_hash(remote_hash_url, timeout=timeout)
+        if remote_hash and remote_hash == local_hash:
+            return patch_name, patch_url, "patch"
+
+    full_name = (
+        "Local-Folio-Windows-x64-Portable.zip"
+        if mode == "portable"
+        else "Local-Folio-Windows-x64-Setup.exe"
+    )
+    return full_name, assets.get(full_name.lower()), "full"
 
 
 def _parse_sha256sums(content: str) -> Dict[str, str]:
@@ -1277,17 +1323,13 @@ async def update_check():
         current_tuple = _parse_semver(APP_VERSION)
         latest_ver = ".".join(str(x) for x in latest_tuple)
         mode = "portable" if _is_portable_runtime() else "installed"
-        target_asset = (
-            "Local-Folio-Windows-x64-Portable.zip"
-            if mode == "portable"
-            else "Local-Folio-Windows-x64-Setup.exe"
-        )
         assets = {
             str(a.get("name") or "").lower(): str(a.get("browser_download_url") or "")
             for a in (rel.get("assets") or [])
             if isinstance(a, dict)
         }
-        has_target = target_asset.lower() in assets
+        target_asset, target_url, update_type = _select_update_asset(assets, mode=mode, timeout=2.5)
+        has_target = bool(target_url)
         has_sha = "sha256sums.txt" in assets
         return {
             "available": latest_tuple > current_tuple,
@@ -1296,6 +1338,7 @@ async def update_check():
             "latest_version": latest_ver,
             "tag": tag,
             "mode": mode,
+            "update_type": update_type,
             "asset_name": target_asset,
             "release_url": str(rel.get("html_url") or f"{OFFLINE_DOWNLOAD_URL}/releases/tag/{tag}"),
             "can_apply": bool(getattr(sys, "frozen", False)) and has_target and has_sha,
@@ -1337,17 +1380,12 @@ async def apply_update(job_id: Optional[str] = Form(None)):
             raise ValueError(f"Local-Folio v{APP_VERSION} is already up to date.")
 
         mode = "portable" if _is_portable_runtime() else "installed"
-        target_asset = (
-            "Local-Folio-Windows-x64-Portable.zip"
-            if mode == "portable"
-            else "Local-Folio-Windows-x64-Setup.exe"
-        )
         assets = {
             str(a.get("name") or "").lower(): str(a.get("browser_download_url") or "")
             for a in (rel.get("assets") or [])
             if isinstance(a, dict)
         }
-        asset_url = assets.get(target_asset.lower())
+        target_asset, asset_url, update_type = _select_update_asset(assets, mode=mode, timeout=5.0)
         sha_url = assets.get("sha256sums.txt")
         if not asset_url or not sha_url:
             raise ValueError(f"Release {tag} is missing {target_asset} or SHA256SUMS.txt.")
@@ -1372,14 +1410,16 @@ async def apply_update(job_id: Optional[str] = Form(None)):
             raise ValueError("Downloaded update failed SHA-256 integrity verification and was discarded.")
 
         _job_finish(job_id, "done", f"Verified {target_asset}. Launching updater...")
-        _launch_windows_update(asset_path, mode=mode, app_dir=_resolve_app_dir())
+        launch_mode = "portable" if update_type == "patch" else mode
+        _launch_windows_update(asset_path, mode=launch_mode, app_dir=_resolve_app_dir())
         return {
             "status": "updating",
             "tag": tag,
             "mode": mode,
+            "update_type": update_type,
             "asset": target_asset,
             "sha256_verified": True,
-            "message": f"Verified {target_asset} (SHA-256). Restarting to apply update...",
+            "message": f"Verified {target_asset} ({update_type} • SHA-256). Restarting to apply update...",
         }
 
     try:
