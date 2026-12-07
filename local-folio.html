@@ -160,8 +160,9 @@
       min-height: 76px;
     }
 
-    /* ── #5 Expanding Label Tab Bar (transitions-dev tokens) ── */
+    /* ── #5 Fixed-Slot Tab Bar + Floating Active Pill (Zero Icon Shift) ── */
     .t-expanding-bar {
+      position: relative;
       display: inline-flex;
       align-items: center;
       gap: 6px;
@@ -169,24 +170,58 @@
       border-radius: 9999px;
       background-color: var(--bg-elevated);
       border: 1px solid var(--border-hairline);
+      --nav-idx: 0;
+    }
+
+    .t-nav-thumb {
+      position: absolute;
+      top: 5px;
+      left: 5px;
+      width: 44px;
+      height: 42px;
+      border-radius: 9999px;
+      background-color: var(--accent-soft);
+      border: 1px solid var(--accent);
+      pointer-events: none;
+      transform: translateX(calc(var(--nav-idx, 0) * 50px));
+      transition: transform var(--duration-medium) var(--ease-smooth-out);
+      z-index: 0;
+    }
+
+    .t-nav-float-pill {
+      position: absolute;
+      top: -15px;
+      left: 27px;
+      z-index: 2;
+      pointer-events: none;
+      padding: 2px 9px;
+      border-radius: 9999px;
+      background-color: var(--ink-primary);
+      color: var(--bg-panel);
+      font-size: 11px;
+      font-weight: 600;
+      line-height: 1.35;
+      white-space: nowrap;
+      box-shadow: 0 4px 10px -2px rgba(42, 28, 20, 0.22);
+      transform: translateX(calc(var(--nav-idx, 0) * 50px - 50%));
+      transition: transform var(--duration-medium) var(--ease-smooth-out), opacity 140ms ease;
     }
 
     .t-expanding-tab {
+      position: relative;
+      z-index: 1;
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      min-height: 42px;
-      padding: 0 14px;
+      width: 44px;
+      height: 42px;
+      padding: 0;
       border-radius: 9999px;
       border: 1px solid transparent;
       color: var(--ink-muted);
       background: transparent;
       cursor: pointer;
-      transition:
-        background-color var(--duration-fast) var(--ease-smooth-out),
-        border-color var(--duration-fast) var(--ease-smooth-out),
-        color var(--duration-quick) var(--ease-smooth-out),
-        padding var(--duration-medium) var(--ease-smooth-out);
+      transition: color var(--duration-quick) var(--ease-smooth-out), background-color var(--duration-fast) var(--ease-smooth-out);
     }
 
     .t-expanding-tab:hover:not([aria-selected="true"]) {
@@ -195,45 +230,7 @@
     }
 
     .t-expanding-tab[aria-selected="true"] {
-      padding: 0 18px 0 15px;
-      background-color: var(--accent-soft);
-      border-color: var(--accent);
       color: var(--accent);
-    }
-
-    .t-expanding-label-wrap {
-      display: grid;
-      grid-template-columns: 0fr;
-      overflow: hidden;
-      transition:
-        grid-template-columns var(--duration-medium) var(--ease-smooth-out),
-        margin-left var(--duration-medium) var(--ease-smooth-out);
-      margin-left: 0;
-    }
-
-    .t-expanding-tab[aria-selected="true"] .t-expanding-label-wrap {
-      grid-template-columns: 1fr;
-      margin-left: 8px;
-    }
-
-    .t-expanding-label {
-      min-width: 0;
-      white-space: nowrap;
-      font-size: 13px;
-      font-weight: 600;
-      opacity: 0;
-      transform: translateX(-6px);
-      filter: blur(2px);
-      transition:
-        opacity var(--duration-fast) var(--ease-smooth-out),
-        transform var(--duration-medium) var(--ease-smooth-out),
-        filter var(--duration-fast) var(--ease-smooth-out);
-    }
-
-    .t-expanding-tab[aria-selected="true"] .t-expanding-label {
-      opacity: 1;
-      transform: translateX(0);
-      filter: blur(0);
     }
 
     /* View panel entrance (pure compositor opacity + transform, no blur repaint) */
@@ -615,7 +612,7 @@
 
   <!-- Unified Header with #5 Expanding Label Tab Bar -->
   <header class="sticky top-0 z-30 w-full border-b border-[var(--border-hairline)] bg-[var(--bg-panel)]/95 backdrop-blur-sm">
-    <div class="w-full px-5 sm:px-8 lg:px-10 min-h-[76px] py-3 flex flex-wrap md:grid md:grid-cols-[1fr_auto_1fr] items-center justify-between gap-3 md:gap-4">
+    <div class="w-full px-5 sm:px-8 lg:px-10 min-h-[78px] pt-5 pb-3 flex flex-wrap md:grid md:grid-cols-[1fr_auto_1fr] items-center justify-between gap-3 md:gap-4">
 
       <!-- Brand (Flush Left) -->
       <div class="flex items-center gap-3 md:justify-self-start min-w-0">
@@ -630,26 +627,25 @@
         </div>
       </div>
 
-      <!-- #5 Expanding Label Tab Bar (True Center) -->
-      <nav aria-label="Workspace mode" role="tablist" class="t-expanding-bar order-3 md:order-2 mx-auto md:mx-0 md:justify-self-center">
-        <button id="nav-tab-convert" type="button" role="tab" aria-selected="true" data-view="convert" class="t-expanding-tab">
+      <!-- #5 Fixed-Slot Tab Bar + Floating Active Pill (True Center) -->
+      <nav id="main-nav-bar" aria-label="Workspace mode" role="tablist" class="t-expanding-bar order-3 md:order-2 mx-auto md:mx-0 md:justify-self-center">
+        <span class="t-nav-thumb" aria-hidden="true"></span>
+        <span id="nav-floating-pill" class="t-nav-float-pill" aria-hidden="true">MarkItDown</span>
+
+        <button id="nav-tab-convert" type="button" role="tab" aria-selected="true" data-view="convert" data-nav-idx="0" data-nav-label="MarkItDown" title="MarkItDown Converter" aria-label="MarkItDown" class="t-expanding-tab">
           <i data-lucide="file-code-2" class="w-[18px] h-[18px] shrink-0" aria-hidden="true"></i>
-          <span class="t-expanding-label-wrap"><span class="t-expanding-label">MarkItDown</span></span>
         </button>
 
-        <button id="nav-tab-ocr" type="button" role="tab" aria-selected="false" data-view="ocr" class="t-expanding-tab">
+        <button id="nav-tab-ocr" type="button" role="tab" aria-selected="false" data-view="ocr" data-nav-idx="1" data-nav-label="Image OCR" title="Image OCR" aria-label="Image OCR" class="t-expanding-tab">
           <i data-lucide="scan-text" class="w-[18px] h-[18px] shrink-0" aria-hidden="true"></i>
-          <span class="t-expanding-label-wrap"><span class="t-expanding-label">Image OCR</span></span>
         </button>
 
-        <button id="nav-tab-pdf" type="button" role="tab" aria-selected="false" data-view="pdf" class="t-expanding-tab">
+        <button id="nav-tab-pdf" type="button" role="tab" aria-selected="false" data-view="pdf" data-nav-idx="2" data-nav-label="PDF Tools" title="PDF Tools" aria-label="PDF Tools" class="t-expanding-tab">
           <i data-lucide="layers" class="w-[18px] h-[18px] shrink-0" aria-hidden="true"></i>
-          <span class="t-expanding-label-wrap"><span class="t-expanding-label">PDF Tools</span></span>
         </button>
 
-        <button id="open-search-btn" type="button" role="tab" aria-selected="false" class="t-expanding-tab" title="Search tools &amp; features (Ctrl+K)" aria-label="Search">
+        <button id="open-search-btn" type="button" role="tab" aria-selected="false" data-nav-idx="3" data-nav-label="Search" class="t-expanding-tab" title="Search tools &amp; features (Ctrl+K)" aria-label="Search">
           <i data-lucide="search" class="w-[18px] h-[18px] shrink-0" aria-hidden="true"></i>
-          <span class="t-expanding-label-wrap"><span class="t-expanding-label">Search</span></span>
         </button>
       </nav>
 
@@ -2097,14 +2093,27 @@
       el.hidden = !visible;
     }
 
+    function updateNavIndicator(targetBtn) {
+      const navBar = document.getElementById('main-nav-bar');
+      const floatPill = document.getElementById('nav-floating-pill');
+      if (!navBar || !targetBtn) return;
+      const idx = targetBtn.getAttribute('data-nav-idx') || '0';
+      const lbl = targetBtn.getAttribute('data-nav-label') || '';
+      navBar.style.setProperty('--nav-idx', idx);
+      if (floatPill && lbl) floatPill.textContent = lbl;
+    }
+
     function switchMainView(viewName) {
       activeMainView = viewName;
       const searchBtn = document.getElementById('open-search-btn');
       if (searchBtn) searchBtn.setAttribute('aria-selected', 'false');
+      let activeBtn = null;
       document.querySelectorAll('.t-expanding-tab[data-view]').forEach(btn => {
         const active = btn.getAttribute('data-view') === viewName;
         btn.setAttribute('aria-selected', String(active));
+        if (active) activeBtn = btn;
       });
+      if (activeBtn) updateNavIndicator(activeBtn);
       Object.entries(views).forEach(([key, el]) => {
         if (!el) return;
         const show = key === viewName;
@@ -5864,7 +5873,10 @@
       const barWrap = document.getElementById('feature-search-bar-wrap');
       document.querySelectorAll('.t-expanding-tab[data-view]').forEach(btn => btn.setAttribute('aria-selected', 'false'));
       const searchBtn = document.getElementById('open-search-btn');
-      if (searchBtn) searchBtn.setAttribute('aria-selected', 'true');
+      if (searchBtn) {
+        searchBtn.setAttribute('aria-selected', 'true');
+        updateNavIndicator(searchBtn);
+      }
       modal.classList.remove('hidden');
       if (barWrap) barWrap.classList.add('is-tracing');
       input.value = '';
@@ -5877,9 +5889,13 @@
       document.getElementById('feature-search-modal').classList.add('hidden');
       const searchBtn = document.getElementById('open-search-btn');
       if (searchBtn) searchBtn.setAttribute('aria-selected', 'false');
+      let activeBtn = null;
       document.querySelectorAll('.t-expanding-tab[data-view]').forEach(btn => {
-        btn.setAttribute('aria-selected', String(btn.getAttribute('data-view') === activeMainView));
+        const active = btn.getAttribute('data-view') === activeMainView;
+        btn.setAttribute('aria-selected', String(active));
+        if (active) activeBtn = btn;
       });
+      if (activeBtn) updateNavIndicator(activeBtn);
     }
 
     function updateSearchActiveRow(scrollToActive = false) {
