@@ -50,6 +50,10 @@
 - [x] **MarkItDown Per-Page OCR Fallback (`local_folio_server.py`)** — OCR otomatis per halaman PDF yang teksnya kosong + toggle **Force OCR** & OCR gambar di DOCX/PPTX (`97f529d`, `eba9ab1`)
 - [x] **UI Low-Confidence Highlighting** — menandai baris hasil OCR dengan confidence `< 80%` untuk review cepat (`lines_meta` + Review panel, `97f529d`, `eba9ab1`)
 - [x] **Audit Dataset Halaman Utuh** — benchmark memakai `naver-clova-ix/cord-v2` (10 sampel: Avg CER `17.53%`, Exact Match `1/10`, laporan di `scripts/audit_output_cord/report.md`, `2621a6a`)
+- [x] **Smart Hardware & Power-Aware GPU OCR (`onnxruntime-directml`):**
+  - [x] Deteksi daya Windows (`GetSystemPowerStatus`) + enumerasi DXGI adapter (`dxgi.dll`, 0 dependency) di `local_folio_server.py`
+  - [x] Prioritas otomatis: **dGPU** (mis. RTX 2050) saat charger tercolok (AC) → fallback **iGPU** → **CPU**; saat mode baterai / Battery Saver otomatis pakai **iGPU** (atau CPU jika tidak ada iGPU) agar baterai awet
+  - [x] Bundling `onnxruntime-directml` (`DirectML.dll`) di `requirements.txt` dan `.github/workflows/windows-release.yml` (terverifikasi live: `dGPU #1: NVIDIA GeForce RTX 2050 | AC` & `iGPU #0: Intel(R) UHD Graphics | Battery/Saver`)
 
 ---
 
