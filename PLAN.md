@@ -17,9 +17,9 @@
   - [x] `POST /api/apply-update` (unduh `Setup.exe` / `Portable.zip` + verifikasi `SHA256SUMS.txt` & validasi host GitHub)
   - [x] Eksekusi update tanpa browser (`Setup.exe /SILENT /CLOSEAPPLICATIONS /RESTARTAPPLICATIONS` untuk Installed, script PowerShell `%TEMP%` untuk Portable)
   - [x] Banner UI *"Update Available — Update Now"* (100% English) di `local-folio.html`
-- [ ] **Windows Level 3 Delta / App-Core Patch Update (Hemat Kuota):**
-  - [ ] Terbitkan aset `Local-Folio-AppPatch.zip` (atau binary delta via Velopack) di CI saat `requirements.txt` tidak berubah — hanya berisi `Local-Folio.exe`, `app_version.txt`, `local-folio.html`, dan modul aplikasi tanpa mengunduh ulang `cv2`/`onnxruntime`/`pymupdf` (~285 MB)
-  - [ ] `/api/update-check` & `/api/apply-update` memprioritaskan `AppPatch.zip` jika cocok dengan baseline dependensi, dengan fallback otomatis ke paket penuh `Setup.exe`/`Portable.zip`
+- [x] **Windows Level 3 Delta / App-Core Patch Update (Hemat Kuota):**
+  - [x] Terbitkan aset `Local-Folio-Windows-x64-AppPatch.zip` + `deps_hash.txt` (SHA-256 `requirements.txt`) di `build_exe.py` & `.github/workflows/windows-release.yml` — hanya berisi `Local-Folio.exe`, `app_version.txt`, `deps_hash.txt`, `local-folio.html`, `assets/`, dan `base_library.zip` (`~36.8 MB` vs `~236 MB` penuh, **hemat ~84%**)
+  - [x] `/api/update-check` & `/api/apply-update` memprioritaskan `AppPatch.zip` jika `deps_hash.txt` cocok, dengan fallback otomatis ke paket penuh `Setup.exe`/`Portable.zip` bila dependensi berubah
 - [x] **Pemangkasan Ukuran `.exe` (`local_folio.spec` / clean `.venv`):**
   - [x] Exclude `speech_recognition`, `pydub` (`294f255`)
   - [x] Tambahkan `pyarrow`, `hf_xet`, `datasets` ke `excludes` di `local_folio.spec` (terverifikasi: `0` folder bloat di `dist/Local-Folio/_internal`; `Portable.zip` `236 MB`, `Setup.exe` `192.3 MB`)
@@ -66,10 +66,10 @@
   - [x] **GPU-Only Progress Fill (`scaleX`) + Live Percentage:** progress bar menyapu di dalam tombol mengikuti polling `job_id` nyata (tanpa mengubah `width` agar 0 reflow & 0 CLS)
   - [x] **Completion Morph + Checkmark + Subtle Particle Burst:** saat selesai, tombol berubah hijau dengan animasi SVG checkmark (`stroke-dashoffset`) + 6 titik partikel CSS ringan (`transform` + `opacity`), lalu auto-reset ~1.8s
   - [x] **Zero Artificial Delay:** download/hasil langsung terpicu saat proses backend selesai; animasi sukses berjalan paralel (bukan menahan hasil) dan menghormati `prefers-reduced-motion`
-- [ ] **Interactive Visual Crop PDF di Live Preview (`local-folio.html`):**
-  - [ ] **Drag Handles Langsung pada Halaman Preview:** tampilkan kotak crop interaktif (8 *resize handles* sudut/sisi + drag kotak) langsung di atas halaman preview saat tool `Crop PDF` aktif
-  - [ ] **Sinkronisasi Dua Arah Real-Time:** saat user menggeser *handle* crop, input angka `Top` / `Right` / `Bottom` / `Left` (`#pdf-crop-top`, `#pdf-crop-right`, `#pdf-crop-bottom`, `#pdf-crop-left`) otomatis ikut berubah real-time sesuai unit aktif (`mm`, `pt`, `pct`), dan sebaliknya saat user mengetik angka
-  - [ ] **Performa & Tanpa Library Eksternal:** pointer-event drag murni di Vanilla JS + CSS `transform`/`inset` dengan `requestAnimationFrame` throttle agar tetap ringan dan tidak memicu re-render thumbnail berulang
+- [x] **Interactive Visual Crop PDF di Live Preview (`local-folio.html`):**
+  - [x] **Drag Handles Langsung pada Halaman Preview:** kotak crop interaktif (`.crop-stage`, `.crop-box`, 8 `.crop-handle` sudut/sisi + drag kotak) langsung di atas halaman preview saat tool `Crop PDF` aktif
+  - [x] **Sinkronisasi Dua Arah Real-Time:** menggeser *handle* langsung memperbarui input `Top` / `Right` / `Bottom` / `Left` (`#pdf-crop-*`) sesuai unit (`mm`, `pt`, `pct`), dan mengetik angka memperbarui overlay secara sinkron
+  - [x] **Performa & Tanpa Library Eksternal:** pointer-event drag murni Vanilla JS + `requestAnimationFrame` throttle tanpa me-render ulang thumbnail PDF
 
 ---
 
