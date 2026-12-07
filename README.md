@@ -18,9 +18,9 @@
 
 ![Local-Folio Architecture](assets/architecture_figcraft.png)
 
-<img width="1919" height="944" alt="image" src="https://github.com/user-attachments/assets/0db68bab-8c85-4a20-b140-931498d58976" />
-<img width="1918" height="943" alt="image" src="https://github.com/user-attachments/assets/3409bcbc-21fa-4f2b-958b-3ce7de094927" />
-<img width="1919" height="939" alt="image" src="https://github.com/user-attachments/assets/0fbae7f9-dd7e-42b6-a439-beaebd372983" />
+![Local-Folio MarkItDown Converter](assets/screenshot-markitdown.jpg)
+![Local-Folio PDF Tools](assets/screenshot-pdf-tools.png)
+
 
 ## Installation
 
