@@ -541,6 +541,61 @@
     .btn-action-motion[data-motion-state="done"] .btn-motion-spark {
       animation: btn-spark-pop 520ms var(--ease-smooth-out) var(--sd, 0ms) forwards;
     }
+
+    /* ── Interactive Visual Crop PDF Overlay (8 Handles + 2-Way Real-Time Sync) ── */
+    .crop-stage {
+      position: absolute;
+      inset: 0;
+      user-select: none;
+      touch-action: none;
+    }
+    .crop-mask {
+      position: absolute;
+      background: rgba(20, 14, 10, 0.48);
+      pointer-events: none;
+    }
+    .crop-box {
+      position: absolute;
+      border: 2px solid var(--accent);
+      box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.75) inset;
+      cursor: move;
+      touch-action: none;
+    }
+    .crop-box::before,
+    .crop-box::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 140ms ease;
+    }
+    .crop-stage.is-dragging .crop-box::before {
+      opacity: 1;
+      background-image:
+        linear-gradient(to right, rgba(255,255,255,0.45) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(255,255,255,0.45) 1px, transparent 1px);
+      background-size: 33.333% 33.333%;
+    }
+    .crop-handle {
+      position: absolute;
+      width: 11px;
+      height: 11px;
+      background: #ffffff;
+      border: 2px solid var(--accent);
+      border-radius: 3px;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+      z-index: 4;
+      touch-action: none;
+    }
+    .crop-handle[data-dir="nw"] { top: -6px; left: -6px; cursor: nwse-resize; }
+    .crop-handle[data-dir="n"]  { top: -6px; left: 50%; transform: translateX(-50%); cursor: ns-resize; }
+    .crop-handle[data-dir="ne"] { top: -6px; right: -6px; cursor: nesw-resize; }
+    .crop-handle[data-dir="e"]  { top: 50%; right: -6px; transform: translateY(-50%); cursor: ew-resize; }
+    .crop-handle[data-dir="se"] { bottom: -6px; right: -6px; cursor: nwse-resize; }
+    .crop-handle[data-dir="s"]  { bottom: -6px; left: 50%; transform: translateX(-50%); cursor: ns-resize; }
+    .crop-handle[data-dir="sw"] { bottom: -6px; left: -6px; cursor: nesw-resize; }
+    .crop-handle[data-dir="w"]  { top: 50%; left: -6px; transform: translateY(-50%); cursor: ew-resize; }
   </style>
 </head>
 <body class="min-h-screen overflow-x-hidden antialiased selection:bg-[var(--accent-soft)] selection:text-[var(--accent)] flex flex-col">
@@ -2174,7 +2229,8 @@
         const btn = document.getElementById('update-now-btn');
         const link = document.getElementById('update-release-link');
         if (txt) {
-          txt.textContent = `Local-Folio v${data.latest_version} is available (current: v${data.current_version} • ${data.mode}).`;
+          const kindTag = data.update_type === 'patch' ? 'fast patch' : data.mode;
+          txt.textContent = `Local-Folio v${data.latest_version} is available (current: v${data.current_version} • ${kindTag}).`;
         }
         if (link && data.release_url) link.href = data.release_url;
         if (btn) btn.hidden = !data.can_apply;
@@ -3499,6 +3555,135 @@
       });
     }
 
+    // ── Interactive Visual Crop PDF Drag Controller (2-Way Real-Time Sync, rAF Throttled) ─
+    let activeCropDrag = null;
+    let cropDragRaf = 0;
+
+    function cropPctToUnit(pct, dimPt, unit) {
+      const clamped = Math.max(0, Math.min(92, pct));
+      if (unit === 'pct') return Math.round(clamped * 10) / 10;
+      const pt = (clamped / 100) * dimPt;
+      const val = unit === 'mm' ? pt * (25.4 / 72) : pt;
+      return Math.round(val * 10) / 10;
+    }
+
+    function cropUnitToPct(val, dimPt, unit) {
+      const n = Math.max(0, Number(val) || 0);
+      if (unit === 'pct') return Math.min(92, n);
+      const pt = unit === 'mm' ? n * (72 / 25.4) : n;
+      return Math.min(92, (pt / Math.max(100, dimPt)) * 100);
+    }
+
+    function paintAllCropStages(tP, rP, bP, lP, totalPages) {
+      const tS = `${tP.toFixed(2)}%`;
+      const rS = `${rP.toFixed(2)}%`;
+      const bS = `${bP.toFixed(2)}%`;
+      const lS = `${lP.toFixed(2)}%`;
+      document.querySelectorAll('[data-crop-stage="1"]').forEach(stage => {
+        const mT = stage.querySelector('[data-crop-mask="top"]');
+        const mB = stage.querySelector('[data-crop-mask="bottom"]');
+        const mL = stage.querySelector('[data-crop-mask="left"]');
+        const mR = stage.querySelector('[data-crop-mask="right"]');
+        const box = stage.querySelector('[data-crop-box="1"]');
+        if (mT) mT.style.height = tS;
+        if (mB) mB.style.height = bS;
+        if (mL) { mL.style.top = tS; mL.style.bottom = bS; mL.style.width = lS; }
+        if (mR) { mR.style.top = tS; mR.style.bottom = bS; mR.style.width = rS; }
+        if (box) { box.style.top = tS; box.style.right = rS; box.style.bottom = bS; box.style.left = lS; }
+      });
+
+      const unit = document.getElementById('pdf-crop-unit')?.value || 'mm';
+      const topVal = cropPctToUnit(tP, 842, unit);
+      const rightVal = cropPctToUnit(rP, 595, unit);
+      const bottomVal = cropPctToUnit(bP, 842, unit);
+      const leftVal = cropPctToUnit(lP, 595, unit);
+
+      const elT = document.getElementById('pdf-crop-top');
+      const elR = document.getElementById('pdf-crop-right');
+      const elB = document.getElementById('pdf-crop-bottom');
+      const elL = document.getElementById('pdf-crop-left');
+      if (elT) elT.value = String(topVal);
+      if (elR) elR.value = String(rightVal);
+      if (elB) elB.value = String(bottomVal);
+      if (elL) elL.value = String(leftVal);
+
+      const hintEl = document.getElementById('pdf-preview-hint');
+      if (hintEl && totalPages) {
+        const cropPages = parsePageRangeClient(document.getElementById('pdf-crop-pages')?.value || '', totalPages);
+        hintEl.textContent = `Live preview: Cropping ${cropPages.size ? `${cropPages.size} selected page(s)` : `all ${totalPages} pages`} (T:${topVal} R:${rightVal} B:${bottomVal} L:${leftVal} ${unit})`;
+      }
+    }
+
+    function wireInteractiveCropStage(stageEl, totalPages) {
+      stageEl.addEventListener('pointerdown', (e) => {
+        const target = e.target.closest('[data-dir]');
+        if (!target) return;
+        e.preventDefault();
+        e.stopPropagation();
+        const rect = stageEl.getBoundingClientRect();
+        if (rect.width < 10 || rect.height < 10) return;
+        const unit = document.getElementById('pdf-crop-unit')?.value || 'mm';
+        const t0 = cropUnitToPct(document.getElementById('pdf-crop-top')?.value, 842, unit);
+        const r0 = cropUnitToPct(document.getElementById('pdf-crop-right')?.value, 595, unit);
+        const b0 = cropUnitToPct(document.getElementById('pdf-crop-bottom')?.value, 842, unit);
+        const l0 = cropUnitToPct(document.getElementById('pdf-crop-left')?.value, 595, unit);
+        activeCropDrag = {
+          stageEl,
+          dir: target.dataset.dir,
+          rect,
+          startX: e.clientX,
+          startY: e.clientY,
+          t0, r0, b0, l0,
+          totalPages,
+          pending: null
+        };
+        stageEl.classList.add('is-dragging');
+        try { target.setPointerCapture(e.pointerId); } catch (_) {}
+      });
+    }
+
+    window.addEventListener('pointermove', (e) => {
+      if (!activeCropDrag) return;
+      const st = activeCropDrag;
+      const dxPct = ((e.clientX - st.startX) / st.rect.width) * 100;
+      const dyPct = ((e.clientY - st.startY) / st.rect.height) * 100;
+      const minSpan = 8;
+      let t = st.t0, r = st.r0, b = st.b0, l = st.l0;
+
+      if (st.dir === 'move') {
+        const boxW = Math.max(minSpan, 100 - st.l0 - st.r0);
+        const boxH = Math.max(minSpan, 100 - st.t0 - st.b0);
+        l = Math.max(0, Math.min(100 - boxW, st.l0 + dxPct));
+        r = Math.max(0, 100 - l - boxW);
+        t = Math.max(0, Math.min(100 - boxH, st.t0 + dyPct));
+        b = Math.max(0, 100 - t - boxH);
+      } else {
+        if (st.dir.includes('n')) t = Math.max(0, Math.min(100 - b - minSpan, st.t0 + dyPct));
+        if (st.dir.includes('s')) b = Math.max(0, Math.min(100 - t - minSpan, st.b0 - dyPct));
+        if (st.dir.includes('w')) l = Math.max(0, Math.min(100 - r - minSpan, st.l0 + dxPct));
+        if (st.dir.includes('e')) r = Math.max(0, Math.min(100 - l - minSpan, st.r0 - dxPct));
+      }
+
+      st.pending = { t, r, b, l };
+      if (!cropDragRaf) {
+        cropDragRaf = requestAnimationFrame(() => {
+          cropDragRaf = 0;
+          if (!activeCropDrag || !activeCropDrag.pending) return;
+          const p = activeCropDrag.pending;
+          paintAllCropStages(p.t, p.r, p.b, p.l, activeCropDrag.totalPages);
+        });
+      }
+    });
+
+    function finishCropDrag() {
+      if (!activeCropDrag) return;
+      activeCropDrag.stageEl.classList.remove('is-dragging');
+      activeCropDrag = null;
+      if (cropDragRaf) { cancelAnimationFrame(cropDragRaf); cropDragRaf = 0; }
+    }
+    window.addEventListener('pointerup', finishCropDrag);
+    window.addEventListener('pointercancel', finishCropDrag);
+
     // ── Organize PDF Paginated WebP Thumbnail Preview Helper ─────────────────
     let organizeTotalPages = 0;
     let organizeHasMore = false;
@@ -4471,17 +4656,29 @@
         }
 
         if (isCropped) {
-          const toPct = (v, dim) => {
-            if (cropUnit === 'pct') return Math.min(45, Math.max(0, v));
-            const ptVal = cropUnit === 'mm' ? v * (72 / 25.4) : v;
-            return Math.min(45, Math.max(0, (ptVal / Math.max(100, dim)) * 100));
-          };
-          const tP = toPct(cropTop, 842), bP = toPct(cropBottom, 842), lP = toPct(cropLeft, 595), rP = toPct(cropRight, 595);
+          let tP = cropUnitToPct(cropTop, 842, cropUnit);
+          let bP = cropUnitToPct(cropBottom, 842, cropUnit);
+          let lP = cropUnitToPct(cropLeft, 595, cropUnit);
+          let rP = cropUnitToPct(cropRight, 595, cropUnit);
+          if (tP + bP > 92) { const s = 92 / (tP + bP); tP *= s; bP *= s; }
+          if (lP + rP > 92) { const s = 92 / (lP + rP); lP *= s; rP *= s; }
           overlayHtml += `
-            <div class="absolute inset-x-0 top-0 bg-black/40 pointer-events-none" style="height:${tP}%"></div>
-            <div class="absolute inset-x-0 bottom-0 bg-black/40 pointer-events-none" style="height:${bP}%"></div>
-            <div class="absolute inset-y-0 left-0 bg-black/40 pointer-events-none" style="width:${lP}%"></div>
-            <div class="absolute inset-y-0 right-0 bg-black/40 pointer-events-none" style="width:${rP}%"></div>`;
+            <div class="crop-stage" data-crop-stage="1">
+              <div class="crop-mask" data-crop-mask="top" style="top:0;left:0;right:0;height:${tP.toFixed(2)}%;"></div>
+              <div class="crop-mask" data-crop-mask="bottom" style="bottom:0;left:0;right:0;height:${bP.toFixed(2)}%;"></div>
+              <div class="crop-mask" data-crop-mask="left" style="top:${tP.toFixed(2)}%;bottom:${bP.toFixed(2)}%;left:0;width:${lP.toFixed(2)}%;"></div>
+              <div class="crop-mask" data-crop-mask="right" style="top:${tP.toFixed(2)}%;bottom:${bP.toFixed(2)}%;right:0;width:${rP.toFixed(2)}%;"></div>
+              <div class="crop-box" data-crop-box="1" data-dir="move" style="top:${tP.toFixed(2)}%;right:${rP.toFixed(2)}%;bottom:${bP.toFixed(2)}%;left:${lP.toFixed(2)}%;" title="Drag handles or box to crop">
+                <span class="crop-handle" data-dir="nw"></span>
+                <span class="crop-handle" data-dir="n"></span>
+                <span class="crop-handle" data-dir="ne"></span>
+                <span class="crop-handle" data-dir="e"></span>
+                <span class="crop-handle" data-dir="se"></span>
+                <span class="crop-handle" data-dir="s"></span>
+                <span class="crop-handle" data-dir="sw"></span>
+                <span class="crop-handle" data-dir="w"></span>
+              </div>
+            </div>`;
         }
 
         if (isSigned) {
@@ -4528,6 +4725,11 @@
           e.stopPropagation();
           openPreviewLightbox({ title: firstFile.name, src: pg.src, pdfFile: firstFile, pageNum: pNum, totalPages: total });
         });
+
+        const cropStageEl = card.querySelector('[data-crop-stage="1"]');
+        if (cropStageEl) {
+          wireInteractiveCropStage(cropStageEl, total);
+        }
 
         if (activePdfTool === 'organize') {
           card.querySelectorAll('button[data-org-op]').forEach(btn => {
