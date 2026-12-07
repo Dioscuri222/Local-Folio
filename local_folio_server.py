@@ -81,7 +81,7 @@ def _resolve_app_version() -> str:
         txt = ver_file.read_text(encoding="utf-8", errors="ignore").strip().lstrip("v")
         if txt:
             return txt
-    return "1.3.0"
+    return "1.3.1"
 
 
 APP_VERSION = _resolve_app_version()
@@ -242,7 +242,7 @@ def _download_github_asset(url: str, dest: Path, job_id: Optional[str], label: s
     return hasher.hexdigest().lower()
 
 
-def _launch_windows_update(asset_path: Path, mode: str, app_dir: Path) -> None:
+def _launch_windows_update(asset_path: Path, mode: str, app_dir: Path, job_id: Optional[str] = None) -> None:
     new_group = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
     no_window = getattr(subprocess, "CREATE_NO_WINDOW", 0)
     if mode == "installed":
@@ -255,26 +255,35 @@ def _launch_windows_update(asset_path: Path, mode: str, app_dir: Path) -> None:
             close_fds=True,
         )
     else:
+        # Pre-extract BEFORE closing Local-Folio.exe so restart swap takes ~1s (prevents user relaunch race)
+        stage_dir = asset_path.parent / "stage"
+        if stage_dir.exists():
+            import shutil
+            shutil.rmtree(stage_dir, ignore_errors=True)
+        _job_update(job_id, 95, 100, f"Extracting {asset_path.name} before restart...")
+        with zipfile.ZipFile(asset_path, "r") as zf:
+            zf.extractall(stage_dir)
+
         ps_script = asset_path.parent / "apply_portable_update.ps1"
         ps_log = asset_path.parent / "update.log"
         pid = os.getpid()
-        zip_str = str(asset_path).replace("'", "''")
         app_str = str(app_dir).replace("'", "''")
-        stage_str = str(asset_path.parent / "stage").replace("'", "''")
+        stage_str = str(stage_dir).replace("'", "''")
         tmp_root_str = str(asset_path.parent).replace("'", "''")
         log_str = str(ps_log).replace("'", "''")
         ps_body = f"""$ErrorActionPreference = 'Stop'
 $cleanTemp = $false
 Start-Transcript -Path '{log_str}' -Force | Out-Null
 try {{
-    try {{ Wait-Process -Id {pid} -Timeout 30 -ErrorAction SilentlyContinue }} catch {{}}
-    Start-Sleep -Milliseconds 900
-    if (Test-Path '{stage_str}') {{ Remove-Item -Recurse -Force '{stage_str}' }}
-    Add-Type -AssemblyName System.IO.Compression.FileSystem
-    [System.IO.Compression.ZipFile]::ExtractToDirectory('{zip_str}', '{stage_str}')
+    try {{ Wait-Process -Id {pid} -Timeout 20 -ErrorAction SilentlyContinue }} catch {{}}
+    $exe = Join-Path '{app_str}' 'Local-Folio.exe'
+    Get-Process -Name 'Local-Folio' -ErrorAction SilentlyContinue | Where-Object {{ $_.Path -eq $exe }} | ForEach-Object {{
+        try {{ Stop-Process -Id $_.Id -Force -ErrorAction SilentlyContinue }} catch {{}}
+    }}
+    Start-Sleep -Milliseconds 400
     $src = Join-Path '{stage_str}' 'Local-Folio'
     if (-not (Test-Path $src)) {{ $src = '{stage_str}' }}
-    for ($attempt = 1; $attempt -le 5; $attempt++) {{
+    for ($attempt = 1; $attempt -le 6; $attempt++) {{
         try {{
             Get-ChildItem -Path $src -Force | ForEach-Object {{
                 if ($_.Name -ne 'logs') {{
@@ -283,11 +292,13 @@ try {{
             }}
             break
         }} catch {{
-            if ($attempt -ge 5) {{ throw }}
+            Get-Process -Name 'Local-Folio' -ErrorAction SilentlyContinue | Where-Object {{ $_.Path -eq $exe }} | ForEach-Object {{
+                try {{ Stop-Process -Id $_.Id -Force -ErrorAction SilentlyContinue }} catch {{}}
+            }}
+            if ($attempt -ge 6) {{ throw }}
             Start-Sleep -Seconds 1
         }}
     }}
-    $exe = Join-Path '{app_str}' 'Local-Folio.exe'
     if (Test-Path $exe) {{
         Start-Process -FilePath $exe -WorkingDirectory '{app_str}'
     }}
@@ -319,11 +330,11 @@ if ($cleanTemp) {{
         )
 
     def _delayed_exit():
-        time.sleep(0.75)
+        time.sleep(0.6)
         if callable(_desktop_shutdown_callback):
             try:
                 _desktop_shutdown_callback()
-                time.sleep(2.5)
+                time.sleep(2.0)
             except Exception:
                 pass
         os._exit(0)
@@ -1409,9 +1420,9 @@ async def apply_update(job_id: Optional[str] = Form(None)):
                 pass
             raise ValueError("Downloaded update failed SHA-256 integrity verification and was discarded.")
 
-        _job_finish(job_id, "done", f"Verified {target_asset}. Launching updater...")
         launch_mode = "portable" if update_type == "patch" else mode
-        _launch_windows_update(asset_path, mode=launch_mode, app_dir=_resolve_app_dir())
+        _launch_windows_update(asset_path, mode=launch_mode, app_dir=_resolve_app_dir(), job_id=job_id)
+        _job_finish(job_id, "done", f"Verified {target_asset}. Restarting to apply update...")
         return {
             "status": "updating",
             "tag": tag,
