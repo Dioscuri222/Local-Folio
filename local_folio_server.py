@@ -81,7 +81,7 @@ def _resolve_app_version() -> str:
         txt = ver_file.read_text(encoding="utf-8", errors="ignore").strip().lstrip("v")
         if txt:
             return txt
-    return "1.1.3"
+    return "1.2.0"
 
 
 APP_VERSION = _resolve_app_version()
@@ -504,17 +504,192 @@ def _job_finish(job_id: Optional[str], status: str, detail: str) -> None:
 
 # Lazy thread-safe singleton for RapidOCR (auto-accelerates on CUDA / DirectML GPU when available)
 _ocr_engine: Any = None
+_ocr_engine_power_mode: Optional[str] = None
+_ocr_backend_label: str = "uninitialized"
 _ocr_lock = threading.Lock()
 _ocr_infer_lock = threading.Lock()
 
 
+def _detect_windows_power_status() -> Dict[str, Any]:
+    """Read Windows AC/battery & Battery Saver state via Win32 GetSystemPowerStatus (<1ms)."""
+    if sys.platform != "win32":
+        return {"ac_online": True, "battery_saver": False, "power_saver": False}
+    try:
+        import ctypes
+        from ctypes import wintypes
+
+        class _SYSTEM_POWER_STATUS(ctypes.Structure):
+            _fields_ = [
+                ("ACLineStatus", ctypes.c_byte),
+                ("BatteryFlag", ctypes.c_byte),
+                ("BatteryLifePercent", ctypes.c_byte),
+                ("SystemStatusFlag", ctypes.c_byte),
+                ("BatteryLifeTime", wintypes.DWORD),
+                ("BatteryFullLifeTime", wintypes.DWORD),
+            ]
+
+        ps = _SYSTEM_POWER_STATUS()
+        if ctypes.windll.kernel32.GetSystemPowerStatus(ctypes.byref(ps)):
+            # ACLineStatus: 0=offline(battery), 1=online(AC), 255=unknown (treat unknown as AC)
+            ac_online = ps.ACLineStatus != 0
+            battery_saver = bool(ps.SystemStatusFlag & 1)
+            return {
+                "ac_online": ac_online,
+                "battery_saver": battery_saver,
+                "power_saver": (not ac_online) or battery_saver,
+            }
+    except Exception:
+        pass
+    return {"ac_online": True, "battery_saver": False, "power_saver": False}
+
+
+def _enumerate_dxgi_adapters() -> List[Dict[str, Any]]:
+    """Enumerate Windows hardware DXGI adapters whose indices match DirectML device_id."""
+    if sys.platform != "win32":
+        return []
+    try:
+        import ctypes
+        from ctypes import wintypes
+
+        class _GUID(ctypes.Structure):
+            _fields_ = [
+                ("Data1", wintypes.DWORD),
+                ("Data2", wintypes.WORD),
+                ("Data3", wintypes.WORD),
+                ("Data4", ctypes.c_ubyte * 8),
+            ]
+
+        class _LUID(ctypes.Structure):
+            _fields_ = [("LowPart", wintypes.DWORD), ("HighPart", wintypes.LONG)]
+
+        class _DXGI_ADAPTER_DESC1(ctypes.Structure):
+            _fields_ = [
+                ("Description", ctypes.c_wchar * 128),
+                ("VendorId", wintypes.UINT),
+                ("DeviceId", wintypes.UINT),
+                ("SubSysId", wintypes.UINT),
+                ("Revision", wintypes.UINT),
+                ("DedicatedVideoMemory", ctypes.c_size_t),
+                ("DedicatedSystemMemory", ctypes.c_size_t),
+                ("SharedSystemMemory", ctypes.c_size_t),
+                ("AdapterLuid", _LUID),
+                ("Flags", wintypes.UINT),
+            ]
+
+        iid_factory1 = _GUID(
+            0x770AAE78,
+            0xF26F,
+            0x4DBA,
+            (ctypes.c_ubyte * 8)(0xA8, 0x29, 0x25, 0x3C, 0x83, 0xD1, 0xB3, 0x87),
+        )
+        factory = ctypes.c_void_p()
+        hr = ctypes.windll.dxgi.CreateDXGIFactory1(ctypes.byref(iid_factory1), ctypes.byref(factory))
+        if hr != 0 or not factory.value:
+            return []
+
+        vtable = ctypes.cast(
+            ctypes.cast(factory, ctypes.POINTER(ctypes.c_void_p)).contents,
+            ctypes.POINTER(ctypes.c_void_p),
+        )
+        enum_adapters1 = ctypes.WINFUNCTYPE(
+            ctypes.c_long, ctypes.c_void_p, wintypes.UINT, ctypes.POINTER(ctypes.c_void_p)
+        )(vtable[12])
+        release_fn = ctypes.WINFUNCTYPE(wintypes.ULONG, ctypes.c_void_p)
+
+        adapters: List[Dict[str, Any]] = []
+        idx = 0
+        try:
+            while True:
+                adapter = ctypes.c_void_p()
+                if enum_adapters1(factory, idx, ctypes.byref(adapter)) != 0:
+                    break
+                try:
+                    avt = ctypes.cast(
+                        ctypes.cast(adapter, ctypes.POINTER(ctypes.c_void_p)).contents,
+                        ctypes.POINTER(ctypes.c_void_p),
+                    )
+                    get_desc1 = ctypes.WINFUNCTYPE(
+                        ctypes.c_long, ctypes.c_void_p, ctypes.POINTER(_DXGI_ADAPTER_DESC1)
+                    )(avt[10])
+                    desc = _DXGI_ADAPTER_DESC1()
+                    if get_desc1(adapter, ctypes.byref(desc)) == 0:
+                        is_software = bool(desc.Flags & 2)
+                        name = (desc.Description or "").strip()
+                        vram_mb = int(desc.DedicatedVideoMemory // (1024 * 1024))
+                        if not is_software and "microsoft basic render" not in name.lower():
+                            adapters.append(
+                                {
+                                    "device_id": idx,
+                                    "name": name or f"GPU #{idx}",
+                                    "vram_mb": vram_mb,
+                                    "is_dedicated": vram_mb >= 1024,
+                                }
+                            )
+                finally:
+                    avt = ctypes.cast(
+                        ctypes.cast(adapter, ctypes.POINTER(ctypes.c_void_p)).contents,
+                        ctypes.POINTER(ctypes.c_void_p),
+                    )
+                    release_fn(avt[2])(adapter)
+                idx += 1
+        finally:
+            release_fn(vtable[2])(factory)
+        return adapters
+    except Exception:
+        return []
+
+
+def _select_directml_adapter(
+    adapters: List[Dict[str, Any]],
+    power_saver: bool,
+) -> Optional[Dict[str, Any]]:
+    """Pick dGPU on AC power (fallback iGPU), or iGPU only when on battery / Battery Saver."""
+    if not adapters:
+        return None
+    igpus = [a for a in adapters if not a.get("is_dedicated")]
+    dgpus = sorted(
+        (a for a in adapters if a.get("is_dedicated")),
+        key=lambda a: int(a.get("vram_mb") or 0),
+        reverse=True,
+    )
+    if power_saver:
+        return igpus[0] if igpus else None
+    if dgpus:
+        return dgpus[0]
+    return igpus[0] if igpus else None
+
+
+def _init_rapidocr_on_dml(RapidOCR_cls, device_id: int):
+    """Instantiate rapidocr_onnxruntime with explicit DirectML device_id."""
+    from rapidocr_onnxruntime.utils import infer_engine
+
+    orig_get_ep_list = infer_engine.OrtInferSession._get_ep_list
+
+    def _patched_get_ep_list(self):
+        self.use_cuda = False
+        self.use_directml = True
+        return [
+            ("DmlExecutionProvider", {"device_id": int(device_id)}),
+            ("CPUExecutionProvider", {"arena_extend_strategy": "kSameAsRequested"}),
+        ]
+
+    infer_engine.OrtInferSession._get_ep_list = _patched_get_ep_list
+    try:
+        return RapidOCR_cls(det_use_dml=True, cls_use_dml=True, rec_use_dml=True)
+    finally:
+        infer_engine.OrtInferSession._get_ep_list = orig_get_ep_list
+
+
 def get_ocr_engine():
-    global _ocr_engine
-    if _ocr_engine is not None:
+    global _ocr_engine, _ocr_engine_power_mode, _ocr_backend_label
+    power = _detect_windows_power_status()
+    desired_mode = "power_saver" if power["power_saver"] else "performance"
+
+    if _ocr_engine is not None and _ocr_engine_power_mode == desired_mode:
         return _ocr_engine
 
     with _ocr_lock:
-        if _ocr_engine is not None:
+        if _ocr_engine is not None and _ocr_engine_power_mode == desired_mode:
             return _ocr_engine
 
         try:
@@ -534,33 +709,47 @@ def get_ocr_engine():
         except Exception:
             providers = []
 
-        # 1. Try NVIDIA CUDA GPU if onnxruntime-gpu + CUDA/cuDNN are available
-        if rapidocr_v1 and "CUDAExecutionProvider" in providers:
+        # 1. NVIDIA CUDA GPU (only in performance/AC mode so battery stays cool)
+        if rapidocr_v1 and not power["power_saver"] and "CUDAExecutionProvider" in providers:
             try:
                 engine = RapidOCR(det_use_cuda=True, cls_use_cuda=True, rec_use_cuda=True)
                 det_eps = engine.text_det.infer.session.get_providers()
                 if "CUDAExecutionProvider" in det_eps:
                     _ocr_engine = engine
-                    print("[Local-Folio] RapidOCR backend: CUDAExecutionProvider (GPU)")
+                    _ocr_engine_power_mode = desired_mode
+                    _ocr_backend_label = "CUDAExecutionProvider (dGPU | AC)"
+                    print(f"[Local-Folio] RapidOCR backend: {_ocr_backend_label}")
                     return _ocr_engine
             except Exception as exc:
                 print(f"[Local-Folio] CUDA GPU init skipped ({exc}); trying fallback...")
 
-        # 2. Try Windows DirectML GPU (works on NVIDIA, AMD, and Intel GPUs via DirectX 12)
+        # 2. Windows DirectML GPU (smart dGPU on AC vs iGPU on battery / Battery Saver)
         if rapidocr_v1 and "DmlExecutionProvider" in providers:
-            try:
-                engine = RapidOCR(det_use_dml=True, cls_use_dml=True, rec_use_dml=True)
-                det_eps = engine.text_det.infer.session.get_providers()
-                if "DmlExecutionProvider" in det_eps:
-                    _ocr_engine = engine
-                    print("[Local-Folio] RapidOCR backend: DmlExecutionProvider (GPU)")
-                    return _ocr_engine
-            except Exception as exc:
-                print(f"[Local-Folio] DirectML GPU init skipped ({exc}); falling back to CPU...")
+            adapters = _enumerate_dxgi_adapters()
+            chosen = _select_directml_adapter(adapters, power_saver=power["power_saver"])
+            if chosen is not None:
+                try:
+                    engine = _init_rapidocr_on_dml(RapidOCR, chosen["device_id"])
+                    det_eps = engine.text_det.infer.session.get_providers()
+                    if "DmlExecutionProvider" in det_eps:
+                        tier = "dGPU" if chosen["is_dedicated"] else "iGPU"
+                        pwr_tag = "Battery/Saver" if power["power_saver"] else "AC"
+                        _ocr_engine = engine
+                        _ocr_engine_power_mode = desired_mode
+                        _ocr_backend_label = (
+                            f"DmlExecutionProvider ({tier} #{chosen['device_id']}: "
+                            f"{chosen['name']} | {pwr_tag})"
+                        )
+                        print(f"[Local-Folio] RapidOCR backend: {_ocr_backend_label}")
+                        return _ocr_engine
+                except Exception as exc:
+                    print(f"[Local-Folio] DirectML GPU init skipped ({exc}); falling back to CPU...")
 
         # 3. Reliable CPU fallback
         _ocr_engine = RapidOCR()
-        print("[Local-Folio] RapidOCR backend: CPUExecutionProvider")
+        _ocr_engine_power_mode = desired_mode
+        _ocr_backend_label = "CPUExecutionProvider"
+        print(f"[Local-Folio] RapidOCR backend: {_ocr_backend_label}")
         return _ocr_engine
 
 
@@ -1056,6 +1245,7 @@ async def health_check():
         "deploy_mode": "online" if IS_ONLINE_MODE else "offline",
         "desktop_mode": (not IS_ONLINE_MODE) and sys.platform == "win32",
         "runtime_mode": "portable" if _is_portable_runtime() else "installed",
+        "ocr_backend": _ocr_backend_label,
         "limits": {
             "max_files": ONLINE_MAX_FILES,
             "max_file_mb": ONLINE_MAX_FILE_MB,
