@@ -24,7 +24,7 @@ def _build_win_version_info():
     except Exception:
         return None
 
-    raw_ver = os.environ.get("LOCAL_FOLIO_VERSION", "1.4.0").strip().lstrip("v")
+    raw_ver = os.environ.get("LOCAL_FOLIO_VERSION", "1.5.0").strip().lstrip("v")
     nums = [int(x) for x in re.findall(r"\d+", raw_ver)[:4]]
     while len(nums) < 4:
         nums.append(0)
@@ -72,6 +72,8 @@ datas = [
 ]
 for icon_png in sorted((ROOT / "assets").glob("icon-*.png")):
     datas.append((str(icon_png), "assets"))
+for vendor_js in sorted((ROOT / "assets" / "vendor").glob("*.js")):
+    datas.append((str(vendor_js), "assets/vendor"))
 binaries = []
 hiddenimports = [
     "local_folio_server",
