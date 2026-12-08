@@ -6,45 +6,66 @@
   <title>Local-Folio | Local PDF, RapidOCR &amp; MarkItDown Studio</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect x='2' y='2' width='60' height='60' rx='16' fill='%23efe6da' stroke='%23e2d5c3' stroke-width='3'/%3E%3Cg transform='translate(14 14) scale(1.5)' fill='none' stroke='%238f4f24' stroke-width='2.1' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M10 2v2'/%3E%3Cpath d='M14 2v2'/%3E%3Cpath d='M16 8a1 1 0 0 1 1 1v8a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V9a1 1 0 0 1 1-1h14a4 4 0 1 1 0 8h-1'/%3E%3Cpath d='M6 2v2'/%3E%3C/g%3E%3C/svg%3E" />
 
-  <!-- Google Fonts: Cormorant Garamond, Outfit & IBM Plex Mono (display=optional prevents font-swap CLS) -->
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600;700&family=IBM+Plex+Mono:wght@400;600&family=Outfit:wght@400;600;700&display=optional" rel="stylesheet">
-
-  <!-- Apply saved theme before first paint to prevent dark-mode flicker -->
+  <!-- Offline-first local vendor assets on localhost/127.0.0.1; CDN fallback on hosted static demos -->
   <script>
-    try { if (localStorage.getItem('folio-cafe-theme') === 'dark') document.documentElement.classList.add('dark'); } catch (_) {}
+    (function () {
+      var h = window.location.hostname;
+      var isLocal = (window.location.protocol === 'http:' || window.location.protocol === 'https:') && (h === '127.0.0.1' || h === 'localhost');
+      window.__LOCAL_FOLIO_LOCAL_ORIGIN__ = isLocal;
+      if (!isLocal) {
+        document.write('<link rel="preconnect" href="https://fonts.googleapis.com">');
+        document.write('<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>');
+        document.write('<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600;700&family=IBM+Plex+Mono:wght@400;600&family=Outfit:wght@400;600;700&display=optional" rel="stylesheet">');
+      }
+      try { if (localStorage.getItem('folio-cafe-theme') === 'dark') document.documentElement.classList.add('dark'); } catch (_) {}
+      document.write('<script src="' + (isLocal ? '/vendor/tailwindcss.js' : 'https://cdn.tailwindcss.com') + '"><\/script>');
+    })();
   </script>
-
-  <!-- Tailwind CSS CDN -->
-  <script src="https://cdn.tailwindcss.com"></script>
   <script>
-    tailwind.config = {
-      darkMode: 'class',
-      theme: {
-        extend: {
-          fontFamily: {
-            sans: ['Outfit', 'Outfit Fallback', 'system-ui', '-apple-system', 'sans-serif'],
-            serif: ['Cormorant Garamond', 'Cormorant Fallback', 'Georgia', 'serif'],
-            mono: ['IBM Plex Mono', 'monospace'],
+    if (window.tailwind) {
+      tailwind.config = {
+        darkMode: 'class',
+        theme: {
+          extend: {
+            fontFamily: {
+              sans: ['Outfit', 'Outfit Fallback', 'system-ui', '-apple-system', 'sans-serif'],
+              serif: ['Cormorant Garamond', 'Cormorant Fallback', 'Georgia', 'serif'],
+              mono: ['IBM Plex Mono', 'monospace'],
+            }
           }
         }
-      }
+      };
     }
   </script>
 
-  <!-- Client-Side Libraries (deferred so initial paint is never render-blocked) -->
-  <script defer src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
-  <script defer src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
-  <script defer src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js"></script>
-  <script defer src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
-  <script defer src="https://unpkg.com/turndown/dist/turndown.js"></script>
-  <script defer src="https://unpkg.com/turndown-plugin-gfm/dist/turndown-plugin-gfm.js"></script>
-  <script defer src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
-  <script defer src="https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
-  <script defer src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
-  <script defer src="https://cdn.jsdelivr.net/npm/dompurify@3.1.6/dist/purify.min.js"></script>
-  <script defer src="https://unpkg.com/lucide@latest"></script>
+  <!-- Client-Side Libraries (vendored locally on localhost for 100% offline use; CDN on static web demo) -->
+  <script>
+    (function () {
+      var isLocal = window.__LOCAL_FOLIO_LOCAL_ORIGIN__;
+      var scripts = isLocal ? [
+        '/vendor/pdf.min.js',
+        '/vendor/jszip.min.js',
+        '/vendor/marked.min.js',
+        '/vendor/purify.min.js',
+        '/vendor/lucide.min.js'
+      ] : [
+        'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js',
+        'https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js',
+        'https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js',
+        'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js',
+        'https://unpkg.com/turndown/dist/turndown.js',
+        'https://unpkg.com/turndown-plugin-gfm/dist/turndown-plugin-gfm.js',
+        'https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js',
+        'https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js',
+        'https://cdn.jsdelivr.net/npm/marked/marked.min.js',
+        'https://cdn.jsdelivr.net/npm/dompurify@3.1.6/dist/purify.min.js',
+        'https://unpkg.com/lucide@latest'
+      ];
+      for (var i = 0; i < scripts.length; i++) {
+        document.write('<script defer src="' + scripts[i] + '"><\/script>');
+      }
+    })();
+  </script>
 
   <style>
     :root {
@@ -59,7 +80,7 @@
       --bg-panel: #fffcf7;
       --bg-elevated: #efe6da;
       --border-hairline: #e2d5c3;
-      --border-strong: #c5b095;
+      --border-strong: #9a8368;
       --ink-primary: #2a1c14;
       --ink-secondary: #543f31;
       --ink-muted: #6b5342;
@@ -67,8 +88,8 @@
       --accent-hover: #753f1b;
       --accent-fg: #fffcf7;
       --accent-soft: rgba(143, 79, 36, 0.11);
-      --gold: #a67844;
-      --gold-soft: rgba(166, 120, 68, 0.12);
+      --gold: #875d2c;
+      --gold-soft: rgba(135, 93, 44, 0.12);
       --crimson: #b83333;
       --crimson-soft: rgba(184, 51, 51, 0.10);
       --shadow-card: 0 12px 32px -12px rgba(42, 28, 20, 0.10), 0 2px 6px -2px rgba(42, 28, 20, 0.05);
@@ -80,7 +101,7 @@
       --bg-panel: #201813;
       --bg-elevated: #2b211a;
       --border-hairline: #3d3026;
-      --border-strong: #594739;
+      --border-strong: #7d6654;
       --ink-primary: #f7f0e8;
       --ink-secondary: #d6c6b6;
       --ink-muted: #b5a18e;
@@ -153,7 +174,30 @@
       font-family: 'Outfit', 'Outfit Fallback', system-ui, -apple-system, sans-serif;
       background-color: var(--bg-canvas);
       color: var(--ink-primary);
-      transition: background-color 180ms ease, color 180ms ease;
+      transition: background-color var(--duration-fast) var(--ease-smooth-out), color var(--duration-fast) var(--ease-smooth-out);
+    }
+
+    /* GPU-composited Diagonal Theme Wipe via View Transitions API */
+    ::view-transition-old(root),
+    ::view-transition-new(root) {
+      animation: none;
+      mix-blend-mode: normal;
+    }
+    ::view-transition-old(root) { z-index: 1; }
+    ::view-transition-new(root) { z-index: 9999; }
+    html.theme-transitioning *,
+    html.theme-transitioning *::before,
+    html.theme-transitioning *::after {
+      transition: none !important;
+    }
+
+    /* Modal surface entrance (transitions-polish: quick scale + opacity) */
+    @keyframes modal-surface-enter {
+      from { opacity: 0; transform: scale(0.97) translateY(4px); }
+      to { opacity: 1; transform: scale(1) translateY(0); }
+    }
+    [role="dialog"]:not(.hidden) > div {
+      animation: modal-surface-enter var(--duration-fast) var(--ease-smooth-out) both;
     }
 
     header {
@@ -178,7 +222,7 @@
       top: 5px;
       left: 5px;
       width: 44px;
-      height: 42px;
+      height: 44px;
       border-radius: 9999px;
       background-color: var(--accent-soft);
       border: 1px solid var(--accent);
@@ -215,7 +259,7 @@
       align-items: center;
       justify-content: center;
       width: 44px;
-      height: 42px;
+      height: 44px;
       padding: 0;
       border-radius: 9999px;
       border: 1px solid transparent;
@@ -286,7 +330,7 @@
       border: 1.5px solid var(--border-hairline);
       color: var(--ink-secondary);
       cursor: pointer;
-      transition: border-color 160ms ease, background-color 160ms ease, color 160ms ease;
+      transition: border-color var(--duration-fast) var(--ease-smooth-out), background-color var(--duration-fast) var(--ease-smooth-out), color var(--duration-fast) var(--ease-smooth-out);
     }
     .opt-tile:hover {
       border-color: var(--border-strong);
@@ -324,7 +368,7 @@
       border: 1.5px solid var(--border-strong);
       border-radius: 9999px;
       background-color: var(--bg-elevated);
-      transition: border-color 180ms var(--ease-smooth-out), box-shadow 180ms var(--ease-smooth-out);
+      transition: border-color var(--duration-fast) var(--ease-smooth-out), box-shadow var(--duration-fast) var(--ease-smooth-out);
     }
     .search-trace-bar:focus-within,
     .search-trace-bar.is-tracing {
@@ -333,11 +377,15 @@
     }
     .search-trace-item {
       border: 1.5px solid transparent;
-      transition: background-color 120ms ease, border-color 120ms ease;
+      transition: background-color var(--duration-quick) var(--ease-smooth-out), border-color var(--duration-quick) var(--ease-smooth-out);
     }
     .search-trace-item[data-active="true"] {
       border-color: var(--accent);
       background-color: var(--accent-soft);
+    }
+    #feature-search-bar-wrap:focus-within {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
     }
 
     .cafe-aura {
@@ -416,7 +464,7 @@
       position: relative;
       overflow: visible;
       isolation: isolate;
-      transition: background-color 220ms var(--ease-smooth-out), border-color 220ms var(--ease-smooth-out), color 180ms ease;
+      transition: background-color var(--duration-medium) var(--ease-smooth-out), border-color var(--duration-medium) var(--ease-smooth-out), color var(--duration-fast) var(--ease-smooth-out);
     }
     .btn-motion-track {
       position: absolute;
@@ -433,7 +481,7 @@
       transform: scaleX(var(--btn-progress, 0));
       transform-origin: left center;
       opacity: 0;
-      transition: transform 140ms var(--ease-smooth-out), opacity 160ms ease;
+      transition: transform var(--duration-quick) var(--ease-smooth-out), opacity var(--duration-fast) var(--ease-smooth-out);
     }
     .btn-action-motion[data-motion-state="running"] .btn-motion-fill {
       opacity: 1;
@@ -449,7 +497,7 @@
     .btn-action-motion > *:not(.btn-motion-track):not(.btn-motion-overlay):not(.btn-motion-sparks) {
       position: relative;
       z-index: 1;
-      transition: opacity 150ms ease, transform 180ms var(--ease-smooth-out);
+      transition: opacity var(--duration-quick) var(--ease-smooth-out), transform var(--duration-fast) var(--ease-smooth-out);
     }
     .btn-action-motion[data-motion-state="done"] {
       background-color: #15803d !important;
@@ -471,7 +519,7 @@
       pointer-events: none;
       opacity: 0;
       transform: translateY(4px) scale(0.96);
-      transition: opacity 180ms var(--ease-smooth-out), transform 220ms var(--ease-smooth-out);
+      transition: opacity var(--duration-fast) var(--ease-smooth-out), transform var(--duration-medium) var(--ease-smooth-out);
       white-space: nowrap;
       font-weight: 600;
     }
@@ -566,7 +614,7 @@
       inset: 0;
       pointer-events: none;
       opacity: 0;
-      transition: opacity 140ms ease;
+      transition: opacity var(--duration-quick) var(--ease-smooth-out);
     }
     .crop-stage.is-dragging .crop-box::before {
       opacity: 1;
@@ -970,25 +1018,25 @@
         <div class="bg-[var(--bg-elevated)]/80 border-b border-[var(--border-hairline)] px-4 py-3 flex flex-wrap items-center justify-between gap-2">
           <div class="flex items-center gap-2 text-xs">
             <div class="flex items-center bg-[var(--bg-panel)] p-0.5 rounded-xl border border-[var(--border-hairline)]">
-              <button id="ocr-mode-single" type="button" class="min-h-[30px] px-2.5 text-xs font-semibold rounded-lg bg-[var(--bg-elevated)] text-[var(--accent)]">Selected</button>
-              <button id="ocr-mode-combined" type="button" class="min-h-[30px] px-2.5 text-xs font-medium rounded-lg text-[var(--ink-muted)] hover:text-[var(--ink-primary)]">Combined All</button>
+              <button id="ocr-mode-single" type="button" class="min-h-[44px] sm:min-h-[34px] px-3 text-xs font-semibold rounded-lg bg-[var(--bg-elevated)] text-[var(--accent)]">Selected</button>
+              <button id="ocr-mode-combined" type="button" class="min-h-[44px] sm:min-h-[34px] px-3 text-xs font-medium rounded-lg text-[var(--ink-muted)] hover:text-[var(--ink-primary)]">Combined All</button>
             </div>
             <span id="ocr-meta-badge" class="px-2 py-0.5 rounded-md bg-[var(--bg-panel)] border border-[var(--border-hairline)] text-[var(--accent)] font-mono">Ready</span>
           </div>
-          <div class="flex items-center gap-2">
-            <button id="ocr-review-toggle-btn" type="button" class="hidden inline-flex items-center gap-1.5 min-h-[36px] px-3 text-xs font-semibold rounded-xl bg-[var(--bg-panel)] border border-[var(--border-hairline)] hover:border-[var(--accent)] text-[var(--ink-secondary)]" title="Highlight OCR lines with confidence below 80% for quick review">
+          <div class="flex flex-wrap items-center gap-2">
+            <button id="ocr-review-toggle-btn" type="button" class="hidden inline-flex items-center gap-1.5 min-h-[44px] sm:min-h-[36px] px-3 text-xs font-semibold rounded-xl bg-[var(--bg-panel)] border border-[var(--border-hairline)] hover:border-[var(--accent)] text-[var(--ink-secondary)]" title="Highlight OCR lines with confidence below 80% for quick review">
               <i data-lucide="alert-triangle" class="w-3.5 h-3.5 text-amber-500"></i><span id="ocr-review-toggle-label">Review (&lt;80%)</span>
             </button>
-            <button id="ocr-copy-btn" type="button" class="inline-flex items-center gap-1.5 min-h-[36px] px-3 text-xs font-medium rounded-xl bg-[var(--bg-panel)] border border-[var(--border-hairline)] hover:border-[var(--accent)] text-[var(--ink-primary)]">
+            <button id="ocr-copy-btn" type="button" class="inline-flex items-center gap-1.5 min-h-[44px] sm:min-h-[36px] px-3 text-xs font-medium rounded-xl bg-[var(--bg-panel)] border border-[var(--border-hairline)] hover:border-[var(--accent)] text-[var(--ink-primary)]">
               <i data-lucide="copy" class="w-3.5 h-3.5"></i><span>Copy Text</span>
             </button>
-            <button id="ocr-download-md-btn" type="button" class="inline-flex items-center gap-1.5 min-h-[36px] px-3 text-xs font-semibold rounded-xl bg-[var(--bg-panel)] border border-[var(--border-strong)] text-[var(--ink-primary)] hover:border-[var(--accent)] hover:text-[var(--accent)]" title="Download formatted Markdown (.md) with headings and tables">
+            <button id="ocr-download-md-btn" type="button" class="inline-flex items-center gap-1.5 min-h-[44px] sm:min-h-[36px] px-3 text-xs font-semibold rounded-xl bg-[var(--bg-panel)] border border-[var(--border-strong)] text-[var(--ink-primary)] hover:border-[var(--accent)] hover:text-[var(--accent)]" title="Download formatted Markdown (.md) with headings and tables">
               <i data-lucide="file-text" class="w-3.5 h-3.5"></i><span>.md</span>
             </button>
-            <button id="ocr-download-xlsx-btn" type="button" class="inline-flex items-center gap-1.5 min-h-[36px] px-3.5 text-xs font-semibold rounded-xl bg-[var(--bg-panel)] border border-[var(--accent)] text-[var(--accent)] hover:bg-[var(--accent-soft)]" title="Download table/receipt as Excel (.xlsx)">
+            <button id="ocr-download-xlsx-btn" type="button" class="inline-flex items-center gap-1.5 min-h-[44px] sm:min-h-[36px] px-3.5 text-xs font-semibold rounded-xl bg-[var(--bg-panel)] border border-[var(--accent)] text-[var(--accent)] hover:bg-[var(--accent-soft)]" title="Download table/receipt as Excel (.xlsx)">
               <i data-lucide="table" class="w-3.5 h-3.5"></i><span>.xlsx</span>
             </button>
-            <button id="ocr-download-txt-btn" type="button" class="inline-flex items-center gap-1.5 min-h-[36px] px-3.5 text-xs font-semibold rounded-xl bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg)]">
+            <button id="ocr-download-txt-btn" type="button" class="inline-flex items-center gap-1.5 min-h-[44px] sm:min-h-[36px] px-3.5 text-xs font-semibold rounded-xl bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg)]">
               <i data-lucide="download" class="w-3.5 h-3.5"></i><span>.txt</span>
             </button>
           </div>
@@ -1024,13 +1072,22 @@
 
       <!-- Category Filter Pills (iLovePDF pattern — active state via CSS [aria-selected] to avoid Tailwind CDN re-parse) -->
       <div id="pdf-category-bar" role="tablist" aria-label="Filter PDF tool categories" class="flex flex-wrap items-center justify-center gap-2">
-        <button type="button" role="tab" aria-selected="true" data-pdf-cat="all" class="pdf-cat-pill min-h-[40px] px-4 text-xs rounded-full transition-colors">All (29)</button>
-        <button type="button" role="tab" aria-selected="false" data-pdf-cat="organize" class="pdf-cat-pill min-h-[40px] px-4 text-xs rounded-full transition-colors">Organize PDF</button>
-        <button type="button" role="tab" aria-selected="false" data-pdf-cat="optimize" class="pdf-cat-pill min-h-[40px] px-4 text-xs rounded-full transition-colors">Optimize PDF</button>
-        <button type="button" role="tab" aria-selected="false" data-pdf-cat="convert" class="pdf-cat-pill min-h-[40px] px-4 text-xs rounded-full transition-colors">Convert PDF</button>
-        <button type="button" role="tab" aria-selected="false" data-pdf-cat="edit" class="pdf-cat-pill min-h-[40px] px-4 text-xs rounded-full transition-colors">Edit &amp; Review</button>
-        <button type="button" role="tab" aria-selected="false" data-pdf-cat="security" class="pdf-cat-pill min-h-[40px] px-4 text-xs rounded-full transition-colors">PDF Security</button>
-        <button type="button" role="tab" aria-selected="false" data-pdf-cat="ai" class="pdf-cat-pill min-h-[40px] px-4 text-xs rounded-full transition-colors">AI &amp; Workflows</button>
+        <button type="button" role="tab" aria-selected="true" data-pdf-cat="all" class="pdf-cat-pill min-h-[44px] sm:min-h-[40px] px-4 text-xs rounded-full transition-colors">All (29)</button>
+        <button type="button" role="tab" aria-selected="false" data-pdf-cat="organize" class="pdf-cat-pill min-h-[44px] sm:min-h-[40px] px-4 text-xs rounded-full transition-colors">Organize PDF</button>
+        <button type="button" role="tab" aria-selected="false" data-pdf-cat="optimize" class="pdf-cat-pill min-h-[44px] sm:min-h-[40px] px-4 text-xs rounded-full transition-colors">Optimize PDF</button>
+        <button type="button" role="tab" aria-selected="false" data-pdf-cat="convert" class="pdf-cat-pill min-h-[44px] sm:min-h-[40px] px-4 text-xs rounded-full transition-colors">Convert PDF</button>
+        <button type="button" role="tab" aria-selected="false" data-pdf-cat="edit" class="pdf-cat-pill min-h-[44px] sm:min-h-[40px] px-4 text-xs rounded-full transition-colors">Edit &amp; Review</button>
+        <button type="button" role="tab" aria-selected="false" data-pdf-cat="security" class="pdf-cat-pill min-h-[44px] sm:min-h-[40px] px-4 text-xs rounded-full transition-colors">PDF Security</button>
+        <button type="button" role="tab" aria-selected="false" data-pdf-cat="ai" class="pdf-cat-pill min-h-[44px] sm:min-h-[40px] px-4 text-xs rounded-full transition-colors">AI &amp; Workflows</button>
+      </div>
+
+      <!-- Recently Used Quick Access (populated from real localStorage usage; hidden on first run) -->
+      <div id="pdf-recent-wrap" class="hidden space-y-2.5">
+        <div class="flex items-center justify-between px-1">
+          <span class="text-xs font-semibold text-[var(--ink-secondary)]">Recently Used</span>
+          <button id="pdf-recent-clear-btn" type="button" class="text-[11px] text-[var(--ink-muted)] hover:text-[var(--accent)] transition-colors">Clear</button>
+        </div>
+        <div id="pdf-recent-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3"></div>
       </div>
 
       <!-- Spacious Tool Cards Grid (populated from PDF_TOOLS_META) -->
@@ -1075,11 +1132,24 @@
                 <button type="button" data-cols="2" class="pdf-col-btn min-h-[28px] px-2.5 text-[11px] font-semibold rounded-lg bg-[var(--bg-panel)] text-[var(--accent)]" title="Medium (2 per row)">2 Col</button>
                 <button type="button" data-cols="3" class="pdf-col-btn min-h-[28px] px-2.5 text-[11px] font-medium rounded-lg text-[var(--ink-muted)] hover:text-[var(--ink-primary)]" title="Compact (3 per row)">3 Col</button>
               </div>
-              <button id="pdf-add-folder-btn" type="button" class="hidden inline-flex items-center gap-1.5 min-h-[34px] px-3 text-xs font-semibold rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-strong)] hover:border-[var(--accent)] text-[var(--ink-primary)] transition-colors" title="Add a folder (or parent folder with subfolders)">
-                <i data-lucide="folder-plus" class="w-3.5 h-3.5 text-[var(--accent)]"></i>
-                <span>Add Folder</span>
-              </button>
-              <button id="pdf-add-more-btn" type="button" class="inline-flex items-center gap-1.5 min-h-[34px] px-3 text-xs font-semibold rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-strong)] hover:border-[var(--accent)] text-[var(--ink-primary)] transition-colors">
+              <div id="pdf-add-menu-wrap" class="hidden relative">
+                <button id="pdf-add-menu-btn" type="button" aria-haspopup="menu" aria-expanded="false" class="inline-flex items-center gap-1.5 min-h-[44px] sm:min-h-[36px] px-3 text-xs font-semibold rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-strong)] hover:border-[var(--accent)] text-[var(--ink-primary)] transition-colors">
+                  <i data-lucide="plus" class="w-3.5 h-3.5 text-[var(--accent)]"></i>
+                  <span>Add</span>
+                  <i data-lucide="chevron-down" class="w-3.5 h-3.5 text-[var(--ink-muted)]"></i>
+                </button>
+                <div id="pdf-add-menu-dropdown" role="menu" class="hidden absolute right-0 mt-1.5 w-48 rounded-xl bg-[var(--bg-panel)] border border-[var(--border-strong)] card-elevated p-1 z-30">
+                  <button id="pdf-add-menu-files" type="button" role="menuitem" class="w-full flex items-center gap-2.5 px-3 py-2 text-xs font-medium text-[var(--ink-primary)] rounded-lg hover:bg-[var(--bg-elevated)] transition-colors text-left">
+                    <i data-lucide="image-plus" class="w-3.5 h-3.5 text-[var(--accent)]"></i>
+                    <span>Add Images...</span>
+                  </button>
+                  <button id="pdf-add-menu-folder" type="button" role="menuitem" class="w-full flex items-center gap-2.5 px-3 py-2 text-xs font-medium text-[var(--ink-primary)] rounded-lg hover:bg-[var(--bg-elevated)] transition-colors text-left">
+                    <i data-lucide="folder-plus" class="w-3.5 h-3.5 text-[var(--accent)]"></i>
+                    <span>Add Folder(s)...</span>
+                  </button>
+                </div>
+              </div>
+              <button id="pdf-add-more-btn" type="button" class="inline-flex items-center gap-1.5 min-h-[44px] sm:min-h-[36px] px-3 text-xs font-semibold rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-strong)] hover:border-[var(--accent)] text-[var(--ink-primary)] transition-colors">
                 <i data-lucide="plus" class="w-3.5 h-3.5 text-[var(--accent)]"></i>
                 <span>Add Files</span>
               </button>
@@ -1183,14 +1253,23 @@
             </div>
           </div>
 
-          <label class="flex items-center gap-2.5 p-3 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-hairline)] cursor-pointer text-xs">
-            <input id="pdf-from-img-merge" type="checkbox" checked class="w-4 h-4 accent-[var(--accent)]" />
-            <span class="text-[var(--ink-primary)] font-medium">Merge all images in one PDF file (uncheck to export separate PDFs as .ZIP)</span>
-          </label>
-          <label id="pdf-from-img-group-folder-wrap" class="flex items-center gap-2.5 p-3 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-hairline)] cursor-pointer text-xs">
-            <input id="pdf-from-img-group-folder" type="checkbox" class="w-4 h-4 accent-[var(--accent)]" />
-            <span class="text-[var(--ink-primary)] font-medium">Group by folder (1 PDF per folder → .ZIP)</span>
-          </label>
+          <div class="space-y-1.5">
+            <span class="block text-xs font-medium text-[var(--ink-secondary)]">Output mode</span>
+            <div class="grid grid-cols-3 gap-2" data-opt-group="img2pdf-output">
+              <button type="button" class="opt-tile text-center" data-opt-val="merge" aria-pressed="true">
+                <i data-lucide="file-stack" class="w-4 h-4"></i>
+                <span class="text-[11px] font-semibold leading-tight">1 Merged PDF</span>
+              </button>
+              <button type="button" class="opt-tile text-center" data-opt-val="folder" aria-pressed="false">
+                <i data-lucide="folders" class="w-4 h-4"></i>
+                <span class="text-[11px] font-semibold leading-tight">1 PDF / Folder</span>
+              </button>
+              <button type="button" class="opt-tile text-center" data-opt-val="single" aria-pressed="false">
+                <i data-lucide="files" class="w-4 h-4"></i>
+                <span class="text-[11px] font-semibold leading-tight">1 PDF / Image</span>
+              </button>
+            </div>
+          </div>
         </div>
 
         <!-- Split Options -->
@@ -1257,8 +1336,8 @@
         <div id="pdf-options-ocr-pdf" class="hidden">
           <label for="pdf-ocr-mode" class="block text-xs font-medium text-[var(--ink-secondary)] mb-1">OCR Mode</label>
           <select id="pdf-ocr-mode" class="w-full min-h-[42px] px-3 text-xs rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-hairline)] text-[var(--ink-primary)]">
-            <option value="smart">Smart Hybrid — Instant text + RapidOCR for scanned pages (Fastest)</option>
-            <option value="force">Force RapidOCR on All Pages — Reads text inside charts/images (Slower)</option>
+            <option value="smart">Smart Hybrid: Instant text + RapidOCR for scanned pages (Fastest)</option>
+            <option value="force">Force RapidOCR on All Pages: Reads text inside charts/images (Slower)</option>
           </select>
         </div>
 
@@ -1427,7 +1506,7 @@
         <!-- HTML to PDF Options (URL + Page Layout) -->
         <div id="pdf-options-html-to-pdf" class="hidden space-y-3.5">
           <div>
-            <label for="pdf-html-url" class="block text-xs font-medium text-[var(--ink-secondary)] mb-1">Web URL (optional — or drop an .html file above)</label>
+            <label for="pdf-html-url" class="block text-xs font-medium text-[var(--ink-secondary)] mb-1">Web URL (optional, or drop an .html file above)</label>
             <input id="pdf-html-url" type="url" placeholder="https://example.com" class="w-full min-h-[42px] px-3 text-xs rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-hairline)] text-[var(--ink-primary)] font-mono" />
           </div>
           <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
@@ -1523,7 +1602,7 @@
         <div id="pdf-options-pdf-to-pdfa" class="hidden">
           <label for="pdf-pdfa-conformance" class="block text-xs font-medium text-[var(--ink-secondary)] mb-1">Archival conformance level</label>
           <select id="pdf-pdfa-conformance" class="w-full min-h-[42px] px-3 text-xs rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-hairline)] text-[var(--ink-primary)]">
-            <option value="2b" selected>PDF/A-2b (Recommended — modern ISO archival)</option>
+            <option value="2b" selected>PDF/A-2b (Recommended, modern ISO archival)</option>
             <option value="1b">PDF/A-1b (Strict legacy compatibility)</option>
             <option value="3b">PDF/A-3b (Supports embedded attachments)</option>
           </select>
@@ -1533,8 +1612,8 @@
         <div id="pdf-options-repair" class="hidden">
           <label for="pdf-repair-mode" class="block text-xs font-medium text-[var(--ink-secondary)] mb-1">Repair mode</label>
           <select id="pdf-repair-mode" class="w-full min-h-[42px] px-3 text-xs rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-hairline)] text-[var(--ink-primary)]">
-            <option value="standard">Standard — Rebuild xref &amp; metadata (pikepdf)</option>
-            <option value="deep">Deep Clean — Garbage-collect &amp; re-compress streams (PyMuPDF)</option>
+            <option value="standard">Standard: Rebuild xref &amp; metadata (pikepdf)</option>
+            <option value="deep">Deep Clean: Garbage-collect &amp; re-compress streams (PyMuPDF)</option>
           </select>
         </div>
 
@@ -1658,7 +1737,7 @@
   </section>
 
   <!-- Full-Screen High-DPI Preview Lightbox Modal -->
-  <div id="preview-lightbox-modal" role="dialog" aria-modal="true" aria-label="Full-size preview" class="fixed inset-0 bg-black/75 backdrop-blur-xs z-50 hidden flex flex-col items-center justify-center p-4 sm:p-6">
+  <div id="preview-lightbox-modal" role="dialog" aria-modal="true" aria-label="Full-size preview" class="fixed inset-0 bg-black/75 z-50 hidden flex flex-col items-center justify-center p-4 sm:p-6">
     <div class="w-full max-w-5xl max-h-[92vh] rounded-2xl bg-[var(--bg-panel)] border border-[var(--border-strong)] card-elevated flex flex-col overflow-hidden">
       <div class="px-4 py-3 bg-[var(--bg-elevated)] border-b border-[var(--border-hairline)] flex items-center justify-between gap-3">
         <span id="lightbox-title" class="text-xs sm:text-sm font-mono font-semibold text-[var(--ink-primary)] truncate">Preview</span>
@@ -1677,12 +1756,12 @@
   </div>
 
   <!-- Feature Search Command Palette Modal (#4 Border Trace UI) -->
-  <div id="feature-search-modal" role="dialog" aria-modal="true" aria-label="Search Local-Folio tools" class="fixed inset-0 bg-black/45 backdrop-blur-xs z-50 hidden flex items-start justify-center pt-16 sm:pt-24 px-4">
+  <div id="feature-search-modal" role="dialog" aria-modal="true" aria-label="Search Local-Folio tools" class="fixed inset-0 bg-black/50 z-50 hidden flex items-start justify-center pt-16 sm:pt-24 px-4">
     <div class="w-full max-w-xl rounded-2xl bg-[var(--bg-panel)] border border-[var(--border-strong)] card-elevated overflow-hidden">
       <div class="p-3.5 pb-3 border-b border-[var(--border-hairline)] bg-[var(--bg-panel)]">
         <div id="feature-search-bar-wrap" class="search-trace-bar is-tracing flex items-center gap-3 px-4 py-2.5">
           <i data-lucide="search" class="w-4 h-4 text-[var(--accent)] shrink-0"></i>
-          <input id="feature-search-input" type="text" placeholder="Search or type what you want (e.g. jpg to pdf, compress, tanda tangan, ocr)..." autocomplete="off" class="w-full bg-transparent text-sm text-[var(--ink-primary)] placeholder-[var(--ink-muted)] focus:outline-none" />
+          <input id="feature-search-input" type="text" placeholder="Search tools (e.g. heic to pdf, word to pdf, compress, sign, ocr)..." autocomplete="off" class="w-full bg-transparent text-sm text-[var(--ink-primary)] placeholder-[var(--ink-muted)] focus:outline-none" />
           <kbd class="hidden sm:inline-block px-2 py-0.5 text-[10px] font-mono rounded-full bg-[var(--bg-panel)] border border-[var(--border-hairline)] text-[var(--ink-muted)] shrink-0">ESC</kbd>
         </div>
       </div>
@@ -1695,7 +1774,7 @@
   </div>
 
   <!-- Slide-Over Settings Drawer -->
-  <div id="settings-modal" role="dialog" aria-modal="true" aria-labelledby="settings-modal-title" class="fixed inset-0 bg-black/50 backdrop-blur-xs z-50 hidden flex justify-end">
+  <div id="settings-modal" role="dialog" aria-modal="true" aria-labelledby="settings-modal-title" class="fixed inset-0 bg-black/55 z-50 hidden flex justify-end">
     <div class="bg-[var(--bg-panel)] border-l border-[var(--border-strong)] w-full max-w-md h-full flex flex-col justify-between p-6 overflow-y-auto">
       <div class="space-y-5">
         <div class="flex items-center justify-between border-b border-[var(--border-hairline)] pb-3">
@@ -1822,7 +1901,7 @@
   </div>
 
   <!-- Online Mode Limit Reached Modal -->
-  <div id="online-limit-modal" class="hidden fixed inset-0 z-50 bg-black/55 backdrop-blur-xs flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="online-limit-title">
+  <div id="online-limit-modal" class="hidden fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="online-limit-title">
     <div class="w-full max-w-md rounded-2xl bg-[var(--bg-panel)] border border-[var(--border-strong)] p-6 space-y-4 card-elevated">
       <div class="flex items-start justify-between gap-3">
         <div class="flex items-center gap-3">
@@ -1843,7 +1922,7 @@
         <div class="font-semibold text-[var(--ink-primary)]">Offline Version (100% Free &amp; Local):</div>
         <div>• Unlimited files &amp; no file size cap</div>
         <div>• Local GPU acceleration for RapidOCR</div>
-        <div>• 100% private — files never leave your computer</div>
+        <div>• 100% private: files never leave your computer</div>
       </div>
       <div class="flex flex-wrap items-center justify-end gap-2 pt-1">
         <button id="dismiss-online-limit-btn" type="button" class="min-h-[40px] px-4 text-xs font-medium rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-hairline)] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]">Got it</button>
@@ -2483,23 +2562,59 @@
       setTimeout(dismiss, isError ? 5500 : 3400);
     }
 
-    // Theme Management (Default: Light Cafe Latte)
+    // Theme Management (Default: Light Cafe Latte) + Diagonal View Transition Wipe
     function initTheme() {
       const saved = localStorage.getItem('folio-cafe-theme') || 'light';
-      applyTheme(saved);
+      applyTheme(saved, null);
     }
-    function applyTheme(theme) {
+    function _applyThemeImmediate(theme) {
       const html = document.documentElement;
       const icon = document.getElementById('theme-icon');
       if (theme === 'dark') {
         html.classList.add('dark');
-        icon.setAttribute('data-lucide', 'sun');
+        if (icon) icon.setAttribute('data-lucide', 'sun');
       } else {
         html.classList.remove('dark');
-        icon.setAttribute('data-lucide', 'moon');
+        if (icon) icon.setAttribute('data-lucide', 'moon');
       }
       localStorage.setItem('folio-cafe-theme', theme);
       refreshIcons();
+    }
+    function applyTheme(theme, triggerEl) {
+      const reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      if (!triggerEl || reduceMotion || typeof document.startViewTransition !== 'function') {
+        _applyThemeImmediate(theme);
+        return;
+      }
+      const rect = triggerEl.getBoundingClientRect();
+      const x = Math.round(rect.left + rect.width / 2);
+      const y = Math.round(rect.top + rect.height / 2);
+      const endRadius = Math.hypot(
+        Math.max(x, window.innerWidth - x),
+        Math.max(y, window.innerHeight - y)
+      );
+      document.documentElement.classList.add('theme-transitioning');
+      const vt = document.startViewTransition(() => {
+        _applyThemeImmediate(theme);
+      });
+      vt.ready.then(() => {
+        document.documentElement.animate(
+          {
+            clipPath: [
+              `circle(0px at ${x}px ${y}px)`,
+              `circle(${Math.ceil(endRadius)}px at ${x}px ${y}px)`
+            ]
+          },
+          {
+            duration: 360,
+            easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+            pseudoElement: '::view-transition-new(root)'
+          }
+        );
+      }).catch(() => {});
+      vt.finished.finally(() => {
+        document.documentElement.classList.remove('theme-transitioning');
+      });
     }
 
     // ── VIEW 1: MARKITDOWN CONVERTER ─────────────────────────────────────────
@@ -3497,7 +3612,7 @@
       'word-to-pdf': { title: 'Word to PDF', desc: 'Convert .doc and .docx documents to PDF using native local Office / LibreOffice.', accept: '.doc,.docx', multiple: false, btn: 'Convert Word to PDF', cat: 'convert', icon: 'file-text', tone: 'accent', kw: 'docx doc' },
       'pptx-to-pdf': { title: 'PowerPoint to PDF', desc: 'Convert .ppt and .pptx slide decks into share-ready PDF documents locally.', accept: '.ppt,.pptx', multiple: false, btn: 'Convert PowerPoint to PDF', cat: 'convert', icon: 'projector', tone: 'gold', kw: 'ppt slide' },
       'excel-to-pdf': { title: 'Excel to PDF', desc: 'Convert .xls and .xlsx workbooks to clean PDF documents locally.', accept: '.xls,.xlsx', multiple: false, btn: 'Convert Excel to PDF', cat: 'convert', icon: 'sheet', tone: 'accent', kw: 'xlsx spreadsheet' },
-      'from-images': { title: 'JPG / PNG / HEIC to PDF', desc: 'Convert JPG, PNG, WebP, or iPhone HEIC photos (including multiple folders) into share-ready PDFs.', accept: '.jpg,.jpeg,.png,.webp,.bmp,.heic,.heif', multiple: true, btn: 'Create PDF', cat: 'convert', icon: 'file-plus-2', tone: 'gold', kw: 'gambar foto image heic heif iphone folder' },
+      'from-images': { title: 'Images to PDF', desc: 'Convert JPG, PNG, WebP, or iPhone HEIC photos (files or folders) into share-ready PDFs.', accept: '.jpg,.jpeg,.png,.webp,.bmp,.heic,.heif', multiple: true, btn: 'Create PDF', cat: 'convert', icon: 'file-plus-2', tone: 'gold', kw: 'gambar foto image jpg png heic heif iphone folder' },
       'html-to-pdf': { title: 'HTML to PDF', desc: 'Render an .html file or web URL into PDF using local headless Edge/Chrome.', accept: '.html,.htm', multiple: false, btn: 'Render HTML to PDF', cat: 'convert', icon: 'globe', tone: 'accent', kw: 'web url halaman', optionalFile: true },
 
       // Edit & Review
@@ -3532,7 +3647,57 @@
     const pdfFileList = document.getElementById('pdf-file-list');
     const pdfResultInfo = document.getElementById('pdf-result-info');
 
+    const RECENT_PDF_STORAGE_KEY = 'folio-recent-pdf-tools';
+
+    function getRecentPdfTools() {
+      try {
+        const raw = JSON.parse(localStorage.getItem(RECENT_PDF_STORAGE_KEY) || '[]');
+        return Array.isArray(raw) ? raw.filter(id => Boolean(PDF_TOOLS_META[id])).slice(0, 4) : [];
+      } catch (_) {
+        return [];
+      }
+    }
+
+    function recordRecentPdfTool(toolId) {
+      if (!PDF_TOOLS_META[toolId]) return;
+      const next = [toolId, ...getRecentPdfTools().filter(id => id !== toolId)].slice(0, 4);
+      try { localStorage.setItem(RECENT_PDF_STORAGE_KEY, JSON.stringify(next)); } catch (_) {}
+      renderRecentPdfTools();
+    }
+
+    function renderRecentPdfTools() {
+      const wrap = document.getElementById('pdf-recent-wrap');
+      const grid = document.getElementById('pdf-recent-grid');
+      if (!wrap || !grid) return;
+      const recent = getRecentPdfTools();
+      setElVisible(wrap, recent.length > 0);
+      if (!recent.length) return;
+      grid.innerHTML = '';
+      recent.forEach((id) => {
+        const meta = PDF_TOOLS_META[id];
+        if (!meta) return;
+        const toneBg = meta.tone === 'crimson' ? 'bg-[var(--crimson-soft)] text-[var(--crimson)]'
+          : meta.tone === 'gold' ? 'bg-[var(--gold-soft)] text-[var(--gold)]'
+          : 'bg-[var(--accent-soft)] text-[var(--accent)]';
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'flex items-center gap-3 p-3.5 text-left rounded-xl bg-[var(--bg-panel)] border border-[var(--border-hairline)] hover:border-[var(--accent)] transition-colors';
+        btn.innerHTML = `
+          <div class="w-9 h-9 rounded-lg ${toneBg} border border-[var(--border-hairline)] flex items-center justify-center shrink-0">
+            <i data-lucide="${meta.icon}" class="w-4 h-4"></i>
+          </div>
+          <div class="min-w-0">
+            <div class="text-xs font-semibold text-[var(--ink-primary)] truncate">${meta.title}</div>
+            <div class="text-[11px] text-[var(--ink-muted)] truncate">${PDF_CAT_LABELS[meta.cat] || 'PDF Tools'}</div>
+          </div>`;
+        btn.addEventListener('click', () => selectPdfTool(id, true));
+        grid.appendChild(btn);
+      });
+      refreshIcons(grid);
+    }
+
     function renderPdfToolDirectory() {
+      renderRecentPdfTools();
       const grid = document.getElementById('pdf-tool-grid');
       if (!grid) return;
       grid.innerHTML = '';
@@ -3751,7 +3916,7 @@
       }
       organizeThumbItems.forEach((item, idx) => {
         const card = document.createElement('div');
-        card.className = 'p-1.5 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-hairline)] flex flex-col items-center gap-1 transition-all';
+        card.className = 'p-1.5 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-hairline)] flex flex-col items-center gap-1 transition-colors';
         card.innerHTML = `
           <img src="${item.src}" alt="Page ${item.page}" draggable="false" loading="lazy" decoding="async" class="w-full h-24 object-contain rounded-lg bg-white border border-[var(--border-hairline)]" />
           <div class="w-full flex items-center justify-between text-[10px] font-mono px-0.5">
@@ -3853,6 +4018,11 @@
     function getOptTileValue(groupName, fallback) {
       const active = document.querySelector(`[data-opt-group="${groupName}"] .opt-tile[aria-pressed="true"]`);
       return active ? active.dataset.optVal : fallback;
+    }
+    function setOptTileValue(groupName, val) {
+      document.querySelectorAll(`[data-opt-group="${groupName}"] .opt-tile`).forEach(t => {
+        t.setAttribute('aria-pressed', String(t.dataset.optVal === val));
+      });
     }
 
     function setupOptTiles() {
@@ -4103,7 +4273,7 @@
       const nextBtn = document.getElementById('lightbox-next-btn');
 
       lightboxState = { pdfFile, pageNum, totalPages, title };
-      titleEl.textContent = pdfFile ? `${title} — Page ${pageNum} of ${totalPages}` : title;
+      titleEl.textContent = pdfFile ? `${title} · Page ${pageNum} of ${totalPages}` : title;
       imgEl.src = src || '';
       modal.classList.remove('hidden');
 
@@ -4168,15 +4338,14 @@
       hintEl.classList.add('hidden');
       hintEl.textContent = '';
 
-      // 1. IMAGE TO PDF — Exact real-time paper sheet preview (Orientation, Page Size, Margin)
+      // 1. IMAGE TO PDF — Exact real-time paper sheet preview (Orientation, Page Size, Margin, Folder Groups)
       if (activePdfTool === 'from-images') {
         const orient = getOptTileValue('img2pdf-orientation', 'portrait');
         const pageSize = document.getElementById('pdf-from-img-size').value;
         const margin = getOptTileValue('img2pdf-margin', 'none');
-        const mergeAll = document.getElementById('pdf-from-img-merge').checked;
-        const groupByFolder = Boolean(document.getElementById('pdf-from-img-group-folder')?.checked);
+        const outputMode = getOptTileValue('img2pdf-output', 'merge');
         const { groups: folderGroups, folderCount } = getPdfFolderGroups(pdfSelectedFiles);
-        const useFolderGrouping = groupByFolder && folderCount > 0;
+        const useFolderGrouping = outputMode === 'folder' && folderCount > 0;
 
         const sizeLabels = { fit: 'Fit', a4: 'A4', letter: 'US Letter' };
         const marginLabels = { none: 'No margin', small: 'Small margin', big: 'Big margin' };
@@ -4185,21 +4354,20 @@
           ? (folderGroups.length > 1
             ? `Output: .ZIP with ${folderGroups.length} folder PDFs (1 PDF per folder)`
             : `Output: 1 PDF (${sanitizeFolderPdfName(folderGroups[0].name)}.pdf)`)
-          : (mergeAll ? 'Output: 1 merged PDF file' : `Output: .ZIP with ${pdfSelectedFiles.length} separate PDF files`);
+          : (outputMode === 'single'
+            ? `Output: .ZIP with ${pdfSelectedFiles.length} separate PDF files`
+            : 'Output: 1 merged PDF file');
         hintEl.textContent = outSummary + (pdfSelectedFiles.length > 1 ? ' • Drag any card to reorder' : '');
         hintEl.classList.remove('hidden');
 
         const items = await Promise.all(pdfSelectedFiles.map(f => ensureFilePreviewData(f)));
         if (seq !== pdfPreviewRenderSeq) return;
 
-        grid.className = getPreviewGridColsClass();
-        grid.innerHTML = '';
-
         const padPx = margin === 'none' ? 0 : (margin === 'small' ? 14 : 30);
         const sheetMaxH = pdfPreviewCols === 1 ? '560px' : (pdfPreviewCols === 3 ? '240px' : '380px');
         const sheetMinH = pdfPreviewCols === 1 ? '400px' : (pdfPreviewCols === 3 ? '210px' : '300px');
 
-        items.forEach((info, idx) => {
+        const buildImageCard = (info, idx) => {
           const f = pdfSelectedFiles[idx];
           let aspectRatio = '210 / 297';
           if (pageSize === 'a4') {
@@ -4214,8 +4382,8 @@
           }
 
           const extLabel = (f.name.split('.').pop() || 'IMG').toUpperCase();
-          const folderBadge = f._folderGroup
-            ? `<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[var(--bg-panel)] border border-[var(--border-hairline)] text-[10px] font-mono text-[var(--accent)] truncate max-w-full" title="Folder: ${escapeHtml(f._folderGroup)}">📁 ${escapeHtml(f._folderGroup)}</span>`
+          const folderBadge = (!useFolderGrouping && f._folderGroup)
+            ? `<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[var(--bg-panel)] border border-[var(--border-hairline)] text-[10px] font-mono text-[var(--accent)] truncate max-w-full" title="Folder: ${escapeHtml(f._folderGroup)}"><i data-lucide="folder" class="w-3 h-3 shrink-0"></i><span class="truncate">${escapeHtml(f._folderGroup)}</span></span>`
             : '';
           const sheetInner = info.unsupportedPreview
             ? `<div class="w-full h-full flex flex-col items-center justify-center gap-2 p-4 text-center bg-[var(--bg-panel)] text-[var(--ink-secondary)]">
@@ -4226,10 +4394,10 @@
             : `<img src="${info.url}" alt="${escapeHtml(f.name)}" draggable="false" loading="lazy" decoding="async" class="w-full h-full object-contain block" />`;
 
           const card = document.createElement('div');
-          card.className = 'rounded-2xl bg-[var(--bg-elevated)] border border-[var(--border-hairline)] p-3 flex flex-col gap-2.5 transition-all';
+          card.className = 'rounded-2xl bg-[var(--bg-elevated)] border border-[var(--border-hairline)] p-3 flex flex-col gap-2.5 transition-colors';
           card.innerHTML = `
             <div class="w-full flex items-center justify-center bg-[var(--bg-canvas)] rounded-xl p-3" style="min-height: ${sheetMinH};">
-              <div class="bg-white shadow-md border border-black/10 overflow-hidden flex items-center justify-center transition-all duration-200 ${info.unsupportedPreview ? '' : 'cursor-zoom-in'}" data-zoom="${info.unsupportedPreview ? '0' : '1'}" style="aspect-ratio: ${aspectRatio}; width: ${orient === 'landscape' || pdfPreviewCols === 1 ? '96%' : '86%'}; max-height: ${sheetMaxH}; padding: ${padPx}px;">
+              <div class="bg-white shadow-md border border-black/10 overflow-hidden flex items-center justify-center ${info.unsupportedPreview ? '' : 'cursor-zoom-in'}" data-zoom="${info.unsupportedPreview ? '0' : '1'}" style="aspect-ratio: ${aspectRatio}; width: ${orient === 'landscape' || pdfPreviewCols === 1 ? '96%' : '86%'}; max-height: ${sheetMaxH}; padding: ${padPx}px;">
                 ${sheetInner}
               </div>
             </div>
@@ -4257,8 +4425,47 @@
             moveArrayItem(pdfSelectedFiles, from, to);
             renderPdfFileList();
           });
-          grid.appendChild(card);
-        });
+          return card;
+        };
+
+        grid.innerHTML = '';
+        if (useFolderGrouping) {
+          grid.className = 'space-y-3 max-h-[76vh] overflow-y-auto p-1';
+          const fileToIdx = new Map(pdfSelectedFiles.map((f, i) => [f, i]));
+          folderGroups.forEach((grp) => {
+            const details = document.createElement('details');
+            details.open = folderGroups.length <= 4;
+            details.className = 'rounded-2xl bg-[var(--bg-canvas)]/60 border border-[var(--border-hairline)] overflow-hidden';
+            const summary = document.createElement('summary');
+            summary.className = 'flex items-center justify-between gap-2 px-3.5 py-2.5 bg-[var(--bg-elevated)] cursor-pointer select-none text-xs';
+            summary.innerHTML = `
+              <div class="flex items-center gap-2 min-w-0">
+                <i data-lucide="folder" class="w-4 h-4 text-[var(--accent)] shrink-0"></i>
+                <span class="font-semibold text-[var(--ink-primary)] truncate">${escapeHtml(sanitizeFolderPdfName(grp.name))}.pdf</span>
+                <span class="text-[11px] font-mono px-2 py-0.5 rounded-md bg-[var(--bg-panel)] border border-[var(--border-hairline)] text-[var(--ink-secondary)] shrink-0">${grp.files.length} photo${grp.files.length > 1 ? 's' : ''}</span>
+              </div>
+              <button type="button" data-rm-folder="1" class="px-2 py-1 rounded-lg bg-[var(--bg-panel)] border border-[var(--border-hairline)] text-[11px] text-[var(--ink-muted)] hover:text-[var(--crimson)] hover:border-[var(--crimson)] transition-colors shrink-0">Remove folder</button>`;
+            summary.querySelector('[data-rm-folder="1"]').addEventListener('click', (ev) => {
+              ev.preventDefault();
+              ev.stopPropagation();
+              const rmSet = new Set(grp.files);
+              pdfSelectedFiles = pdfSelectedFiles.filter(f => !rmSet.has(f));
+              renderPdfFileList();
+            });
+            const innerGrid = document.createElement('div');
+            innerGrid.className = getPreviewGridColsClass().replace('max-h-[76vh] overflow-y-auto', '') + ' p-3';
+            grp.files.forEach((f) => {
+              const globalIdx = fileToIdx.get(f);
+              if (globalIdx !== undefined) innerGrid.appendChild(buildImageCard(items[globalIdx], globalIdx));
+            });
+            details.appendChild(summary);
+            details.appendChild(innerGrid);
+            grid.appendChild(details);
+          });
+        } else {
+          grid.className = getPreviewGridColsClass();
+          items.forEach((info, idx) => grid.appendChild(buildImageCard(info, idx)));
+        }
         refreshIcons();
         return;
       }
@@ -4307,7 +4514,7 @@
           const f = pdfSelectedFiles[idx];
           const cover = info.pages?.[0]?.src;
           const card = document.createElement('div');
-          card.className = 'rounded-2xl bg-[var(--bg-elevated)] border border-[var(--border-hairline)] p-2.5 flex flex-col gap-2 transition-all';
+          card.className = 'rounded-2xl bg-[var(--bg-elevated)] border border-[var(--border-hairline)] p-2.5 flex flex-col gap-2 transition-colors';
           let wfOverlay = '';
           if (activePdfTool === 'workflow' && wfWatermark) {
             wfOverlay += `<div class="absolute inset-0 pointer-events-none overflow-hidden flex items-center justify-center"><span style="transform:rotate(-45deg); opacity:0.28; color:#593d29; font-weight:700; font-size:15px; white-space:nowrap;">${escapeHtml(wfWatermark)}</span></div>`;
@@ -4672,7 +4879,7 @@
         else if ((activePdfTool === 'split' && splitPages.size > 0 && isSplitPicked) || isRangePicked || hasRedactMatch) borderCls = 'border-[var(--accent)] ring-2 ring-[var(--accent-soft)]';
 
         const card = document.createElement('div');
-        card.className = `rounded-xl bg-[var(--bg-elevated)] border ${borderCls} p-2 flex flex-col gap-1.5 transition-all ${['remove-pages', 'split'].includes(activePdfTool) ? 'cursor-pointer hover:border-[var(--accent)]' : ''}`;
+        card.className = `rounded-xl bg-[var(--bg-elevated)] border ${borderCls} p-2 flex flex-col gap-1.5 transition-colors ${['remove-pages', 'split'].includes(activePdfTool) ? 'cursor-pointer hover:border-[var(--accent)]' : ''}`;
 
         // Build real-time overlay HTML
         let overlayHtml = '';
@@ -4861,11 +5068,15 @@
         : `Accepts ${meta.accept} (${meta.multiple ? 'multiple files' : 'multiple files, batch processed into .ZIP'})`;
       pdfToolInput.accept = meta.accept;
       pdfToolInput.multiple = true;
-      const addMoreSpan = document.querySelector('#pdf-add-more-btn span');
-      if (addMoreSpan) addMoreSpan.textContent = 'Add Files';
-      setElVisible(document.getElementById('pdf-add-folder-btn'), toolId === 'from-images');
-      const groupFolderCb = document.getElementById('pdf-from-img-group-folder');
-      if (groupFolderCb) groupFolderCb.checked = false;
+      const addMoreBtn = document.getElementById('pdf-add-more-btn');
+      const addMenuWrap = document.getElementById('pdf-add-menu-wrap');
+      const isFromImg = toolId === 'from-images';
+      setElVisible(addMoreBtn, !isFromImg);
+      setElVisible(addMenuWrap, isFromImg);
+      const addMenuDrop = document.getElementById('pdf-add-menu-dropdown');
+      if (addMenuDrop) addMenuDrop.classList.add('hidden');
+      setOptTileValue('img2pdf-output', 'merge');
+      if (openWorkspace) recordRecentPdfTool(toolId);
       pdfResultInfo.textContent = 'Ready to process';
 
       const optionIds = [
@@ -4980,8 +5191,7 @@
       pdfSelectedFiles = [...pdfSelectedFiles, ...allowedPdfFiles];
       const { folderCount } = getPdfFolderGroups(pdfSelectedFiles);
       if (activePdfTool === 'from-images' && folderCount > 0) {
-        const groupCb = document.getElementById('pdf-from-img-group-folder');
-        if (groupCb) groupCb.checked = true;
+        setOptTileValue('img2pdf-output', 'folder');
       }
       renderPdfFileList();
       const folderNote = (activePdfTool === 'from-images' && folderCount > 0)
@@ -5007,7 +5217,7 @@
       pdfSelectedFiles.forEach((f, idx) => {
         const row = document.createElement('div');
         const isPreviewing = isBatchTool && idx === pdfPreviewFileIdx;
-        row.className = `flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl bg-[var(--bg-elevated)] border ${isPreviewing ? 'border-[var(--accent)]' : 'border-[var(--border-hairline)]'} text-xs transition-all`;
+        row.className = `flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl bg-[var(--bg-elevated)] border ${isPreviewing ? 'border-[var(--accent)]' : 'border-[var(--border-hairline)]'} text-xs transition-colors`;
         row.innerHTML = `
           <span class="truncate text-[var(--ink-primary)] font-mono" title="${multi ? 'Drag to reorder' : ''}">${multi ? '⋮⋮ ' : ''}${idx + 1}. ${f._folderGroup ? `<span class="text-[var(--accent)]">[${escapeHtml(f._folderGroup)}]</span> ` : ''}${escapeHtml(f.name)} (${formatBytes(f.size)})</span>
           <div class="flex items-center gap-1.5 shrink-0">
@@ -5077,7 +5287,7 @@
         const orient = getOptTileValue('img2pdf-orientation', 'portrait');
         const pageSize = document.getElementById('pdf-from-img-size').value;
         const margin = getOptTileValue('img2pdf-margin', 'none');
-        const mergeAll = document.getElementById('pdf-from-img-merge').checked;
+        const mergeAll = getOptTileValue('img2pdf-output', 'merge') !== 'single';
         const marginPt = margin === 'small' ? 28 : margin === 'big' ? 68 : 0;
 
         const addImageToDoc = async (doc, f) => {
@@ -5185,7 +5395,7 @@
               .map(([, cells]) => cells.sort((a, b) => a.x - b.x).map(c => c.s));
             if (sheetMode === 'single') {
               if (mergedRows.length) mergedRows.push([]);
-              mergedRows.push([`--- Page ${pNum} ---`], ...(pRows.length ? pRows : [['[No digital text on page — use Offline App for RapidOCR]']]));
+              mergedRows.push([`--- Page ${pNum} ---`], ...(pRows.length ? pRows : [['[No digital text on page: use Offline App for RapidOCR]']]));
             } else {
               sheets.push({ name: `Page_${pNum}`, rows: pRows });
             }
@@ -5375,9 +5585,9 @@
       // Image-to-PDF folder grouping runs once per folder (1 PDF per folder -> .ZIP).
       const multiFieldTools = ['merge', 'from-images', 'compare', 'workflow'];
       const isMultiField = multiFieldTools.includes(activePdfTool);
-      const groupByFolderChecked = activePdfTool === 'from-images' && Boolean(document.getElementById('pdf-from-img-group-folder')?.checked);
-      const folderGroupInfo = groupByFolderChecked ? getPdfFolderGroups(pdfSelectedFiles) : { groups: [], folderCount: 0 };
-      const isFolderBatch = groupByFolderChecked && folderGroupInfo.folderCount > 0;
+      const imgOutputMode = activePdfTool === 'from-images' ? getOptTileValue('img2pdf-output', 'merge') : 'merge';
+      const folderGroupInfo = imgOutputMode === 'folder' ? getPdfFolderGroups(pdfSelectedFiles) : { groups: [], folderCount: 0 };
+      const isFolderBatch = imgOutputMode === 'folder' && folderGroupInfo.folderCount > 0;
       const runQueue = isFolderBatch
         ? folderGroupInfo.groups
         : ((isMultiField || !pdfSelectedFiles.length) ? [null] : [...pdfSelectedFiles]);
@@ -5429,7 +5639,7 @@
           fd.append('orientation', getOptTileValue('img2pdf-orientation', 'portrait'));
           fd.append('page_size', document.getElementById('pdf-from-img-size').value);
           fd.append('margin', getOptTileValue('img2pdf-margin', 'none'));
-          fd.append('merge_all', isFolderBatch ? 'true' : String(document.getElementById('pdf-from-img-merge').checked));
+          fd.append('merge_all', isFolderBatch ? 'true' : String(imgOutputMode !== 'single'));
         } else if (activePdfTool === 'split') {
           fd.append('pages', document.getElementById('pdf-split-pages').value);
           fd.append('mode', document.getElementById('pdf-split-mode').value);
@@ -5846,8 +6056,9 @@
         let fuzzyUsed = false;
         let matchedTokens = 0;
 
-        // Exact or cleaned phrase match in title / aliases
-        if (item.titleLower.includes(qClean) || item.titleClean.includes(qClean)) score += 140;
+        // Exact or cleaned phrase match in title / aliases (with prefix bonus so "word" ranks "Word to PDF" above "PDF to Word")
+        if (item.titleLower.startsWith(qClean) || item.titleClean.startsWith(qClean)) score += 175;
+        else if (item.titleLower.includes(qClean) || item.titleClean.includes(qClean)) score += 140;
         else if (item.fullText.includes(qClean)) score += 95;
 
         // Directional conversion intent scoring ("jpg to pdf", "word to pdf", "jpg to word", etc.)
@@ -6474,9 +6685,29 @@
       pdfDropZone.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pdfToolInput.click(); } });
       document.getElementById('pdf-add-more-btn').addEventListener('click', () => pdfToolInput.click());
       const pdfFolderInput = document.getElementById('pdf-folder-input');
-      const pdfAddFolderBtn = document.getElementById('pdf-add-folder-btn');
-      if (pdfAddFolderBtn && pdfFolderInput) {
-        pdfAddFolderBtn.addEventListener('click', () => pdfFolderInput.click());
+      const pdfAddMenuBtn = document.getElementById('pdf-add-menu-btn');
+      const pdfAddMenuDrop = document.getElementById('pdf-add-menu-dropdown');
+      const closeAddMenu = () => {
+        if (pdfAddMenuDrop) pdfAddMenuDrop.classList.add('hidden');
+        if (pdfAddMenuBtn) pdfAddMenuBtn.setAttribute('aria-expanded', 'false');
+      };
+      if (pdfAddMenuBtn && pdfAddMenuDrop) {
+        pdfAddMenuBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const willOpen = pdfAddMenuDrop.classList.contains('hidden');
+          pdfAddMenuDrop.classList.toggle('hidden', !willOpen);
+          pdfAddMenuBtn.setAttribute('aria-expanded', String(willOpen));
+        });
+        document.getElementById('pdf-add-menu-files')?.addEventListener('click', () => { closeAddMenu(); pdfToolInput.click(); });
+        document.getElementById('pdf-add-menu-folder')?.addEventListener('click', () => { closeAddMenu(); pdfFolderInput?.click(); });
+        document.addEventListener('click', (e) => {
+          if (!pdfAddMenuDrop.classList.contains('hidden') && !document.getElementById('pdf-add-menu-wrap')?.contains(e.target)) {
+            closeAddMenu();
+          }
+        });
+        document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeAddMenu(); });
+      }
+      if (pdfFolderInput) {
         pdfFolderInput.addEventListener('change', (e) => {
           const picked = Array.from(e.target.files || [])
             .filter(f => {
@@ -6525,7 +6756,7 @@
       document.getElementById('settings-cancel-btn').addEventListener('click', cancelActiveProcess);
 
       // Header utilities
-      document.getElementById('theme-toggle-btn').addEventListener('click', () => applyTheme(document.documentElement.classList.contains('dark') ? 'light' : 'dark'));
+      document.getElementById('theme-toggle-btn').addEventListener('click', (e) => applyTheme(document.documentElement.classList.contains('dark') ? 'light' : 'dark', e.currentTarget));
 
       const settingsModal = document.getElementById('settings-modal');
       const closeModal = () => settingsModal.classList.add('hidden');
@@ -6534,6 +6765,11 @@
       document.getElementById('close-online-limit-btn')?.addEventListener('click', closeLimitModal);
       document.getElementById('dismiss-online-limit-btn')?.addEventListener('click', closeLimitModal);
       limitModal?.addEventListener('click', e => { if (e.target === limitModal) closeLimitModal(); });
+      document.addEventListener('keydown', e => { if (e.key === 'Escape' && limitModal && !limitModal.classList.contains('hidden')) closeLimitModal(); });
+      document.getElementById('pdf-recent-clear-btn')?.addEventListener('click', () => {
+        try { localStorage.removeItem(RECENT_PDF_STORAGE_KEY); } catch (_) {}
+        renderRecentPdfTools();
+      });
       document.getElementById('open-settings-btn').addEventListener('click', () => settingsModal.classList.remove('hidden'));
       document.getElementById('close-settings-btn').addEventListener('click', closeModal);
       document.getElementById('cancel-settings-btn').addEventListener('click', closeModal);
@@ -6558,7 +6794,9 @@
 
     window.addEventListener('DOMContentLoaded', () => {
       if (window.pdfjsLib) {
-        pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+        pdfjsLib.GlobalWorkerOptions.workerSrc = window.__LOCAL_FOLIO_LOCAL_ORIGIN__
+          ? '/vendor/pdf.worker.min.js'
+          : 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
       }
       initTheme();
       setupEvents();
