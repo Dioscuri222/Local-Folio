@@ -35,6 +35,7 @@ Local-Folio bundles the following open-source components:
 - pypdfium2 (Apache-2.0 / BSD-3-Clause License)
 - pikepdf (MPL-2.0 License)
 - Pillow (HPND License)
+- pillow-heif / libheif (BSD-3-Clause / LGPL-3.0 License)
 - openpyxl (MIT License)
 - python-pptx (MIT License)
 - Lucide Icons (ISC License)
@@ -183,7 +184,7 @@ def main() -> int:
         default="all",
         help="Build target: portable (.zip), installer (Setup.exe), or all (default).",
     )
-    parser.add_argument("--version", default="1.3.2", help="AppVersion passed to PyInstaller and Inno Setup.")
+    parser.add_argument("--version", default="1.4.0", help="AppVersion passed to PyInstaller and Inno Setup.")
     args = parser.parse_args()
 
     exe_path = build_pyinstaller(version=args.version)
