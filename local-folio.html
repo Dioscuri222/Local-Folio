@@ -937,13 +937,13 @@
     <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
       <div class="lg:col-span-5 space-y-4">
         <div id="ocr-drop-zone" role="button" tabindex="0" class="card-elevated border-2 border-dashed border-[var(--border-strong)] hover:border-[var(--accent)] rounded-2xl bg-[var(--bg-panel)] p-6 text-center cursor-pointer transition-colors">
-          <input type="file" id="ocr-file-input" multiple class="hidden" accept=".jpg,.jpeg,.png,.webp,.bmp,.pdf" />
+          <input type="file" id="ocr-file-input" multiple class="hidden" accept=".jpg,.jpeg,.png,.webp,.bmp,.heic,.heif,.pdf" />
           <div class="space-y-2.5 pointer-events-none">
             <div class="mx-auto w-11 h-11 rounded-2xl bg-[var(--bg-elevated)] border border-[var(--border-hairline)] flex items-center justify-center text-[var(--accent)]">
               <i data-lucide="scan-text" class="w-5 h-5"></i>
             </div>
             <p class="text-sm font-semibold text-[var(--ink-primary)]">Drop multiple photos anywhere on this tab, or click here</p>
-            <p class="text-xs text-[var(--ink-muted)]">Unlimited batch OCR (.jpg, .jpeg, .png, .webp, .pdf)</p>
+            <p class="text-xs text-[var(--ink-muted)]">Unlimited batch OCR (.jpg, .jpeg, .png, .webp, .heic, .pdf)</p>
           </div>
         </div>
 
@@ -1075,6 +1075,10 @@
                 <button type="button" data-cols="2" class="pdf-col-btn min-h-[28px] px-2.5 text-[11px] font-semibold rounded-lg bg-[var(--bg-panel)] text-[var(--accent)]" title="Medium (2 per row)">2 Col</button>
                 <button type="button" data-cols="3" class="pdf-col-btn min-h-[28px] px-2.5 text-[11px] font-medium rounded-lg text-[var(--ink-muted)] hover:text-[var(--ink-primary)]" title="Compact (3 per row)">3 Col</button>
               </div>
+              <button id="pdf-add-folder-btn" type="button" class="hidden inline-flex items-center gap-1.5 min-h-[34px] px-3 text-xs font-semibold rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-strong)] hover:border-[var(--accent)] text-[var(--ink-primary)] transition-colors" title="Add a folder (or parent folder with subfolders)">
+                <i data-lucide="folder-plus" class="w-3.5 h-3.5 text-[var(--accent)]"></i>
+                <span>Add Folder</span>
+              </button>
               <button id="pdf-add-more-btn" type="button" class="inline-flex items-center gap-1.5 min-h-[34px] px-3 text-xs font-semibold rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-strong)] hover:border-[var(--accent)] text-[var(--ink-primary)] transition-colors">
                 <i data-lucide="plus" class="w-3.5 h-3.5 text-[var(--accent)]"></i>
                 <span>Add Files</span>
@@ -1089,10 +1093,11 @@
         <div id="pdf-options-card" class="card-elevated rounded-2xl bg-[var(--bg-panel)] border border-[var(--border-hairline)] p-5 sm:p-7 space-y-5">
         <div id="pdf-drop-zone" role="button" tabindex="0" class="border-2 border-dashed border-[var(--border-strong)] hover:border-[var(--accent)] rounded-2xl bg-[var(--bg-canvas)]/60 p-8 sm:p-10 text-center cursor-pointer transition-colors">
           <input type="file" id="pdf-tool-input" multiple class="hidden" accept=".pdf" />
+          <input type="file" id="pdf-folder-input" webkitdirectory multiple class="hidden" />
           <div class="mx-auto w-12 h-12 rounded-2xl bg-[var(--bg-elevated)] border border-[var(--border-hairline)] flex items-center justify-center text-[var(--accent)] mb-3 pointer-events-none">
             <i data-lucide="upload-cloud" class="w-6 h-6"></i>
           </div>
-          <p class="text-sm font-semibold text-[var(--ink-primary)] pointer-events-none">Drop files anywhere on this tab, or click to browse</p>
+          <p class="text-sm font-semibold text-[var(--ink-primary)] pointer-events-none">Drop files or folders anywhere on this tab, or click to browse</p>
           <p id="pdf-input-hint" class="text-xs text-[var(--ink-muted)] mt-1 pointer-events-none">Accepts .pdf files</p>
         </div>
 
@@ -1181,6 +1186,10 @@
           <label class="flex items-center gap-2.5 p-3 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-hairline)] cursor-pointer text-xs">
             <input id="pdf-from-img-merge" type="checkbox" checked class="w-4 h-4 accent-[var(--accent)]" />
             <span class="text-[var(--ink-primary)] font-medium">Merge all images in one PDF file (uncheck to export separate PDFs as .ZIP)</span>
+          </label>
+          <label id="pdf-from-img-group-folder-wrap" class="flex items-center gap-2.5 p-3 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-hairline)] cursor-pointer text-xs">
+            <input id="pdf-from-img-group-folder" type="checkbox" class="w-4 h-4 accent-[var(--accent)]" />
+            <span class="text-[var(--ink-primary)] font-medium">Group by folder (1 PDF per folder → .ZIP)</span>
           </label>
         </div>
 
@@ -3488,7 +3497,7 @@
       'word-to-pdf': { title: 'Word to PDF', desc: 'Convert .doc and .docx documents to PDF using native local Office / LibreOffice.', accept: '.doc,.docx', multiple: false, btn: 'Convert Word to PDF', cat: 'convert', icon: 'file-text', tone: 'accent', kw: 'docx doc' },
       'pptx-to-pdf': { title: 'PowerPoint to PDF', desc: 'Convert .ppt and .pptx slide decks into share-ready PDF documents locally.', accept: '.ppt,.pptx', multiple: false, btn: 'Convert PowerPoint to PDF', cat: 'convert', icon: 'projector', tone: 'gold', kw: 'ppt slide' },
       'excel-to-pdf': { title: 'Excel to PDF', desc: 'Convert .xls and .xlsx workbooks to clean PDF documents locally.', accept: '.xls,.xlsx', multiple: false, btn: 'Convert Excel to PDF', cat: 'convert', icon: 'sheet', tone: 'accent', kw: 'xlsx spreadsheet' },
-      'from-images': { title: 'JPG / PNG to PDF', desc: 'Combine multiple JPG, PNG, or WebP images into a single share-ready PDF file.', accept: '.jpg,.jpeg,.png,.webp,.bmp', multiple: true, btn: 'Create PDF', cat: 'convert', icon: 'file-plus-2', tone: 'gold', kw: 'gambar foto image' },
+      'from-images': { title: 'JPG / PNG / HEIC to PDF', desc: 'Convert JPG, PNG, WebP, or iPhone HEIC photos (including multiple folders) into share-ready PDFs.', accept: '.jpg,.jpeg,.png,.webp,.bmp,.heic,.heif', multiple: true, btn: 'Create PDF', cat: 'convert', icon: 'file-plus-2', tone: 'gold', kw: 'gambar foto image heic heif iphone folder' },
       'html-to-pdf': { title: 'HTML to PDF', desc: 'Render an .html file or web URL into PDF using local headless Edge/Chrome.', accept: '.html,.htm', multiple: false, btn: 'Render HTML to PDF', cat: 'convert', icon: 'globe', tone: 'accent', kw: 'web url halaman', optionalFile: true },
 
       // Edit & Review
@@ -3959,15 +3968,15 @@
 
       const workPromise = (async () => {
         const nameLower = (file.name || '').toLowerCase();
-        if (file.type.startsWith('image/') || /\.(jpg|jpeg|png|webp|bmp|gif)$/.test(nameLower)) {
+        if (file.type.startsWith('image/') || /\.(jpg|jpeg|png|webp|bmp|gif|heic|heif)$/.test(nameLower)) {
           const url = URL.createObjectURL(file);
           const dims = await new Promise((resolve) => {
             const im = new Image();
-            im.onload = () => resolve({ w: im.naturalWidth || 800, h: im.naturalHeight || 1000 });
-            im.onerror = () => resolve({ w: 800, h: 1000 });
+            im.onload = () => resolve({ w: im.naturalWidth || 800, h: im.naturalHeight || 1000, unsupportedPreview: false });
+            im.onerror = () => resolve({ w: 800, h: 1000, unsupportedPreview: true });
             im.src = url;
           });
-          const entry = { kind: 'image', url, w: dims.w, h: dims.h };
+          const entry = { kind: 'image', url, w: dims.w, h: dims.h, unsupportedPreview: dims.unsupportedPreview };
           pdfPreviewCache.set(file, entry);
           return entry;
         }
@@ -4165,11 +4174,19 @@
         const pageSize = document.getElementById('pdf-from-img-size').value;
         const margin = getOptTileValue('img2pdf-margin', 'none');
         const mergeAll = document.getElementById('pdf-from-img-merge').checked;
+        const groupByFolder = Boolean(document.getElementById('pdf-from-img-group-folder')?.checked);
+        const { groups: folderGroups, folderCount } = getPdfFolderGroups(pdfSelectedFiles);
+        const useFolderGrouping = groupByFolder && folderCount > 0;
 
         const sizeLabels = { fit: 'Fit', a4: 'A4', letter: 'US Letter' };
         const marginLabels = { none: 'No margin', small: 'Small margin', big: 'Big margin' };
-        metaEl.textContent = `${pdfSelectedFiles.length} img • ${sizeLabels[pageSize]} • ${orient === 'landscape' ? 'Landscape' : 'Portrait'} • ${marginLabels[margin]}`;
-        hintEl.textContent = (mergeAll ? 'Output: 1 merged PDF file' : `Output: .ZIP with ${pdfSelectedFiles.length} separate PDF files`) + (pdfSelectedFiles.length > 1 ? ' • Drag any card to reorder' : '');
+        metaEl.textContent = `${pdfSelectedFiles.length} img${folderCount ? ` • ${folderCount} folder${folderCount > 1 ? 's' : ''}` : ''} • ${sizeLabels[pageSize]} • ${orient === 'landscape' ? 'Landscape' : 'Portrait'} • ${marginLabels[margin]}`;
+        const outSummary = useFolderGrouping
+          ? (folderGroups.length > 1
+            ? `Output: .ZIP with ${folderGroups.length} folder PDFs (1 PDF per folder)`
+            : `Output: 1 PDF (${sanitizeFolderPdfName(folderGroups[0].name)}.pdf)`)
+          : (mergeAll ? 'Output: 1 merged PDF file' : `Output: .ZIP with ${pdfSelectedFiles.length} separate PDF files`);
+        hintEl.textContent = outSummary + (pdfSelectedFiles.length > 1 ? ' • Drag any card to reorder' : '');
         hintEl.classList.remove('hidden');
 
         const items = await Promise.all(pdfSelectedFiles.map(f => ensureFilePreviewData(f)));
@@ -4196,23 +4213,37 @@
             aspectRatio = `${iw} / ${ih}`;
           }
 
+          const extLabel = (f.name.split('.').pop() || 'IMG').toUpperCase();
+          const folderBadge = f._folderGroup
+            ? `<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[var(--bg-panel)] border border-[var(--border-hairline)] text-[10px] font-mono text-[var(--accent)] truncate max-w-full" title="Folder: ${escapeHtml(f._folderGroup)}">📁 ${escapeHtml(f._folderGroup)}</span>`
+            : '';
+          const sheetInner = info.unsupportedPreview
+            ? `<div class="w-full h-full flex flex-col items-center justify-center gap-2 p-4 text-center bg-[var(--bg-panel)] text-[var(--ink-secondary)]">
+                <span class="px-2 py-0.5 rounded-md bg-[var(--accent)]/15 text-[var(--accent)] text-[10px] font-mono font-bold">${escapeHtml(extLabel)}</span>
+                <p class="text-[11px] font-mono text-[var(--ink-primary)] break-all line-clamp-2">${escapeHtml(f.name)}</p>
+                <span class="text-[10px] text-[var(--ink-muted)]">Decoded offline on convert</span>
+              </div>`
+            : `<img src="${info.url}" alt="${escapeHtml(f.name)}" draggable="false" loading="lazy" decoding="async" class="w-full h-full object-contain block" />`;
+
           const card = document.createElement('div');
           card.className = 'rounded-2xl bg-[var(--bg-elevated)] border border-[var(--border-hairline)] p-3 flex flex-col gap-2.5 transition-all';
           card.innerHTML = `
             <div class="w-full flex items-center justify-center bg-[var(--bg-canvas)] rounded-xl p-3" style="min-height: ${sheetMinH};">
-              <div class="bg-white shadow-md border border-black/10 overflow-hidden flex items-center justify-center transition-all duration-200 cursor-zoom-in" data-zoom="1" style="aspect-ratio: ${aspectRatio}; width: ${orient === 'landscape' || pdfPreviewCols === 1 ? '96%' : '86%'}; max-height: ${sheetMaxH}; padding: ${padPx}px;">
-                <img src="${info.url}" alt="${escapeHtml(f.name)}" draggable="false" loading="lazy" decoding="async" class="w-full h-full object-contain block" />
+              <div class="bg-white shadow-md border border-black/10 overflow-hidden flex items-center justify-center transition-all duration-200 ${info.unsupportedPreview ? '' : 'cursor-zoom-in'}" data-zoom="${info.unsupportedPreview ? '0' : '1'}" style="aspect-ratio: ${aspectRatio}; width: ${orient === 'landscape' || pdfPreviewCols === 1 ? '96%' : '86%'}; max-height: ${sheetMaxH}; padding: ${padPx}px;">
+                ${sheetInner}
               </div>
             </div>
+            ${folderBadge ? `<div class="flex items-center">${folderBadge}</div>` : ''}
             <div class="flex items-center justify-between gap-2 text-[11px]">
               <span class="font-mono text-[var(--ink-primary)] truncate" title="Drag card to reorder">${pdfSelectedFiles.length > 1 ? '⋮⋮ ' : ''}${idx + 1}. ${escapeHtml(f.name)}</span>
               <div class="flex items-center gap-1 shrink-0">
-                <button type="button" data-op="zoom" class="px-1.5 py-0.5 rounded bg-[var(--bg-panel)] border border-[var(--border-hairline)] text-[var(--ink-secondary)] hover:text-[var(--accent)]" title="Zoom full size">Zoom</button>
+                ${info.unsupportedPreview ? '' : `<button type="button" data-op="zoom" class="px-1.5 py-0.5 rounded bg-[var(--bg-panel)] border border-[var(--border-hairline)] text-[var(--ink-secondary)] hover:text-[var(--accent)]" title="Zoom full size">Zoom</button>`}
                 ${pdfSelectedFiles.length > 1 ? `<button type="button" data-op="up" class="px-1.5 py-0.5 rounded bg-[var(--bg-panel)] border border-[var(--border-hairline)] text-[var(--ink-secondary)] hover:text-[var(--accent)]" title="Move earlier">◀</button><button type="button" data-op="down" class="px-1.5 py-0.5 rounded bg-[var(--bg-panel)] border border-[var(--border-hairline)] text-[var(--ink-secondary)] hover:text-[var(--accent)]" title="Move later">▶</button>` : ''}
                 <button type="button" data-op="rm" class="px-1.5 py-0.5 rounded bg-[var(--bg-panel)] border border-[var(--border-hairline)] text-[var(--ink-muted)] hover:text-[var(--crimson)]" title="Remove">×</button>
               </div>
             </div>`;
-          card.querySelector('[data-zoom="1"]').addEventListener('click', () => openPreviewLightbox({ title: f.name, src: info.url }));
+          const zoomEl = card.querySelector('[data-zoom="1"]');
+          if (zoomEl) zoomEl.addEventListener('click', () => openPreviewLightbox({ title: f.name, src: info.url }));
           card.querySelectorAll('button').forEach(b => {
             b.addEventListener('click', () => {
               if (b.dataset.op === 'zoom') { openPreviewLightbox({ title: f.name, src: info.url }); return; }
@@ -4832,6 +4863,9 @@
       pdfToolInput.multiple = true;
       const addMoreSpan = document.querySelector('#pdf-add-more-btn span');
       if (addMoreSpan) addMoreSpan.textContent = 'Add Files';
+      setElVisible(document.getElementById('pdf-add-folder-btn'), toolId === 'from-images');
+      const groupFolderCb = document.getElementById('pdf-from-img-group-folder');
+      if (groupFolderCb) groupFolderCb.checked = false;
       pdfResultInfo.textContent = 'Ready to process';
 
       const optionIds = [
@@ -4870,12 +4904,41 @@
       }
     }
 
+    function sanitizeFolderPdfName(name) {
+      const cleaned = String(name || 'folder').replace(/[<>:"/\\|?*\x00-\x1f]+/g, '_').replace(/\s+/g, ' ').trim();
+      return cleaned || 'folder';
+    }
+
+    function getPdfFolderGroups(files) {
+      const map = new Map();
+      const nonEmptyFolders = new Set();
+      (files || []).forEach(f => {
+        const grp = (f && f._folderGroup) ? String(f._folderGroup) : '';
+        if (grp) nonEmptyFolders.add(grp);
+        const key = grp || 'Ungrouped';
+        if (!map.has(key)) map.set(key, []);
+        map.get(key).push(f);
+      });
+      const groups = Array.from(map.entries()).map(([name, groupFiles]) => ({ name, files: groupFiles }));
+      return { groups, folderCount: nonEmptyFolders.size };
+    }
+
+    function tagFolderGroupFromRelativePath(file) {
+      if (!file || file._folderGroup) return file;
+      const rel = String(file.webkitRelativePath || '').replace(/\\/g, '/').replace(/^\/+/, '');
+      const parts = rel.split('/').filter(Boolean);
+      if (parts.length >= 2) {
+        file._folderGroup = parts[parts.length - 2];
+      }
+      return file;
+    }
+
     function addFilesToPdfTool(fileList) {
-      const rawFiles = Array.from(fileList || []);
+      const rawFiles = Array.from(fileList || []).map(tagFolderGroupFromRelativePath);
       if (!rawFiles.length) return;
       if (!pdfInWorkspace) {
         const ext = (rawFiles[0].name.split('.').pop() || '').toLowerCase();
-        const isImg = rawFiles[0].type.startsWith('image/') || ['jpg', 'jpeg', 'png', 'webp', 'bmp'].includes(ext);
+        const isImg = rawFiles[0].type.startsWith('image/') || ['jpg', 'jpeg', 'png', 'webp', 'bmp', 'heic', 'heif'].includes(ext);
         const autoTool = isImg ? 'from-images'
           : ['doc', 'docx'].includes(ext) ? 'word-to-pdf'
           : ['ppt', 'pptx'].includes(ext) ? 'pptx-to-pdf'
@@ -4915,11 +4978,19 @@
       pdfResultInfo.textContent = 'Ready to process';
       // All tools accept multiple files: multi-input tools combine them, single-input tools batch-process each
       pdfSelectedFiles = [...pdfSelectedFiles, ...allowedPdfFiles];
+      const { folderCount } = getPdfFolderGroups(pdfSelectedFiles);
+      if (activePdfTool === 'from-images' && folderCount > 0) {
+        const groupCb = document.getElementById('pdf-from-img-group-folder');
+        if (groupCb) groupCb.checked = true;
+      }
       renderPdfFileList();
+      const folderNote = (activePdfTool === 'from-images' && folderCount > 0)
+        ? ` across ${folderCount} folder${folderCount > 1 ? 's' : ''}`
+        : '';
       showToast(
         startedNew
-          ? `Started new session in ${PDF_TOOLS_META[activePdfTool].title} (${allowedPdfFiles.length} file${allowedPdfFiles.length > 1 ? 's' : ''})`
-          : `Added ${allowedPdfFiles.length} file${allowedPdfFiles.length > 1 ? 's' : ''} to ${PDF_TOOLS_META[activePdfTool].title}`,
+          ? `Started new session in ${PDF_TOOLS_META[activePdfTool].title} (${allowedPdfFiles.length} file${allowedPdfFiles.length > 1 ? 's' : ''}${folderNote})`
+          : `Added ${allowedPdfFiles.length} file${allowedPdfFiles.length > 1 ? 's' : ''}${folderNote} to ${PDF_TOOLS_META[activePdfTool].title}`,
         'info'
       );
       if (activePdfTool === 'organize' && pdfSelectedFiles[0]) {
@@ -4938,7 +5009,7 @@
         const isPreviewing = isBatchTool && idx === pdfPreviewFileIdx;
         row.className = `flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl bg-[var(--bg-elevated)] border ${isPreviewing ? 'border-[var(--accent)]' : 'border-[var(--border-hairline)]'} text-xs transition-all`;
         row.innerHTML = `
-          <span class="truncate text-[var(--ink-primary)] font-mono" title="${multi ? 'Drag to reorder' : ''}">${multi ? '⋮⋮ ' : ''}${idx + 1}. ${escapeHtml(f.name)} (${formatBytes(f.size)})</span>
+          <span class="truncate text-[var(--ink-primary)] font-mono" title="${multi ? 'Drag to reorder' : ''}">${multi ? '⋮⋮ ' : ''}${idx + 1}. ${f._folderGroup ? `<span class="text-[var(--accent)]">[${escapeHtml(f._folderGroup)}]</span> ` : ''}${escapeHtml(f.name)} (${formatBytes(f.size)})</span>
           <div class="flex items-center gap-1.5 shrink-0">
             ${isBatchTool ? `<button type="button" data-op="preview" class="px-1.5 py-0.5 rounded-md border ${isPreviewing ? 'bg-[var(--accent)] text-[var(--accent-fg)] border-[var(--accent)]' : 'bg-[var(--bg-panel)] border-[var(--border-hairline)] text-[var(--ink-secondary)] hover:text-[var(--accent)]'}" title="Show in Live Preview">${isPreviewing ? 'Previewing' : 'Preview'}</button>` : ''}
             ${multi ? `<button type="button" data-op="up" class="px-1.5 py-0.5 rounded-md bg-[var(--bg-panel)] border border-[var(--border-hairline)] text-[var(--ink-secondary)] hover:text-[var(--accent)]" title="Move up">↑</button><button type="button" data-op="down" class="px-1.5 py-0.5 rounded-md bg-[var(--bg-panel)] border border-[var(--border-hairline)] text-[var(--ink-secondary)] hover:text-[var(--accent)]" title="Move down">↓</button>` : ''}
@@ -5300,10 +5371,16 @@
         'pdf-to-pdfa', 'ai-summarize', 'workflow'
       ].includes(activePdfTool);
 
-      // Batch mode: single-file tools run once per file, results bundled into one .ZIP
+      // Batch mode: single-file tools run once per file, results bundled into one .ZIP.
+      // Image-to-PDF folder grouping runs once per folder (1 PDF per folder -> .ZIP).
       const multiFieldTools = ['merge', 'from-images', 'compare', 'workflow'];
       const isMultiField = multiFieldTools.includes(activePdfTool);
-      const runQueue = (isMultiField || !pdfSelectedFiles.length) ? [null] : [...pdfSelectedFiles];
+      const groupByFolderChecked = activePdfTool === 'from-images' && Boolean(document.getElementById('pdf-from-img-group-folder')?.checked);
+      const folderGroupInfo = groupByFolderChecked ? getPdfFolderGroups(pdfSelectedFiles) : { groups: [], folderCount: 0 };
+      const isFolderBatch = groupByFolderChecked && folderGroupInfo.folderCount > 0;
+      const runQueue = isFolderBatch
+        ? folderGroupInfo.groups
+        : ((isMultiField || !pdfSelectedFiles.length) ? [null] : [...pdfSelectedFiles]);
       const isBatch = runQueue.length > 1;
       const batchLabel = (bi) => isBatch ? `[${bi + 1}/${runQueue.length}] ` : '';
 
@@ -5311,7 +5388,7 @@
         const jobId = generateJobId();
         if (supportsLivePages) {
           startJobProgressPolling(jobId, (p) => {
-            const pre = batchLabel(bi);
+            const pre = batchLabel(bi) + (isFolderBatch ? `${curFile.name}: ` : '');
             if (p.total > 0) {
               const label = pre + (p.detail || `Step ${p.current} of ${p.total}`);
               const overallPct = isBatch ? Math.round(((bi + p.pct / 100) / runQueue.length) * 100) : p.pct;
@@ -5319,10 +5396,10 @@
               pdfResultInfo.textContent = `${label} (${p.pct}%)`;
               updateSettingsProgress({
                 active: true,
-                title: `Running: ${meta.title}${isBatch ? ' (Batch)' : ''}`,
+                title: `Running: ${meta.title}${isBatch ? (isFolderBatch ? ' (Folders)' : ' (Batch)') : ''}`,
                 detail: label,
                 pct: overallPct,
-                counts: isBatch ? `${bi}/${runQueue.length} files` : `${p.current}/${p.total}`,
+                counts: isBatch ? `${bi}/${runQueue.length} ${isFolderBatch ? 'folders' : 'files'}` : `${p.current}/${p.total}`,
                 indeterminate: false
               });
             } else if (p.detail) {
@@ -5333,7 +5410,9 @@
 
         try {
         const fd = new FormData();
-        if (isMultiField) {
+        if (isFolderBatch) {
+          curFile.files.forEach(f => fd.append('files', f));
+        } else if (isMultiField) {
           pdfSelectedFiles.forEach(f => fd.append('files', f));
         } else if (curFile) {
           fd.append('file', curFile);
@@ -5350,7 +5429,7 @@
           fd.append('orientation', getOptTileValue('img2pdf-orientation', 'portrait'));
           fd.append('page_size', document.getElementById('pdf-from-img-size').value);
           fd.append('margin', getOptTileValue('img2pdf-margin', 'none'));
-          fd.append('merge_all', String(document.getElementById('pdf-from-img-merge').checked));
+          fd.append('merge_all', isFolderBatch ? 'true' : String(document.getElementById('pdf-from-img-merge').checked));
         } else if (activePdfTool === 'split') {
           fd.append('pages', document.getElementById('pdf-split-pages').value);
           fd.append('mode', document.getElementById('pdf-split-mode').value);
@@ -5466,7 +5545,9 @@
 
         const disp = res.headers.get('Content-Disposition') || '';
         const match = disp.match(/filename="([^"]+)"/);
-        const filename = match ? match[1] : `local-folio_${activePdfTool}.pdf`;
+        const filename = isFolderBatch
+          ? `${sanitizeFolderPdfName(curFile.name)}.pdf`
+          : (match ? match[1] : `local-folio_${activePdfTool}.pdf`);
 
         let blob;
         // Stream AI Summary token-by-token into live preview as it arrives
@@ -5542,18 +5623,21 @@
           });
           if (failures.length) zip.file('_ERRORS.txt', failures.map(f => `${f.name}: ${f.msg}`).join('\n'));
           const zipBlob = await zip.generateAsync({ type: 'blob' });
-          const zipName = `local-folio_${activePdfTool}_batch_${outputs.length}-files.zip`;
+          const zipName = isFolderBatch
+            ? `local-folio_folders_to_pdf_${outputs.length}-folders.zip`
+            : `local-folio_${activePdfTool}_batch_${outputs.length}-files.zip`;
+          const unitLabel = isFolderBatch ? 'folders' : 'files';
           triggerBlobDownload(zipBlob, zipName);
           ActionBtnMotion.done(runBtn, 'Done!');
-          pdfResultInfo.textContent = `Downloaded ${zipName} (${outputs.length}/${runQueue.length} files${failures.length ? `, ${failures.length} failed` : ''}, ${formatBytes(zipBlob.size)})`;
+          pdfResultInfo.textContent = `Downloaded ${zipName} (${outputs.length}/${runQueue.length} ${unitLabel}${failures.length ? `, ${failures.length} failed` : ''}, ${formatBytes(zipBlob.size)})`;
           pdfSessionCompleted = true;
-          showToast(failures.length ? `Batch done: ${outputs.length} ok, ${failures.length} failed (see _ERRORS.txt)` : `Batch done: ${outputs.length} files saved as .ZIP`, failures.length ? 'warning' : 'success');
+          showToast(failures.length ? `Batch done: ${outputs.length} ok, ${failures.length} failed (see _ERRORS.txt)` : `Batch done: ${outputs.length} ${isFolderBatch ? 'folder PDFs' : 'files'} saved as .ZIP`, failures.length ? 'warning' : 'success');
           updateSettingsProgress({
             active: false,
-            title: `Completed: ${meta.title} (Batch)`,
+            title: `Completed: ${meta.title} (${isFolderBatch ? 'Folders' : 'Batch'})`,
             detail: `Downloaded ${zipName}`,
             pct: 100,
-            counts: `${outputs.length}/${runQueue.length} files`
+            counts: `${outputs.length}/${runQueue.length} ${unitLabel}`
           });
           return;
         }
@@ -5666,7 +5750,7 @@
     };
 
     const FORMAT_SYNONYMS = {
-      jpg: ['image', 'jpg', 'jpeg', 'png', 'photo', 'gambar', 'foto', 'pic', 'picture', 'webp'],
+      jpg: ['image', 'jpg', 'jpeg', 'png', 'photo', 'gambar', 'foto', 'pic', 'picture', 'webp', 'heic', 'heif'],
       word: ['word', 'doc', 'docx', 'dokumen'],
       excel: ['excel', 'xls', 'xlsx', 'csv', 'table', 'tabel', 'spreadsheet'],
       ppt: ['ppt', 'pptx', 'powerpoint', 'slide', 'presentasi'],
@@ -6013,7 +6097,46 @@
         }
       });
 
-      window.addEventListener('drop', (e) => {
+      const _IGNORED_FOLDER_FILES = new Set(['.ds_store', 'thumbs.db', 'desktop.ini']);
+
+      function _readAllDirEntries(dirReader) {
+        return new Promise((resolve) => {
+          const acc = [];
+          const step = () => {
+            dirReader.readEntries((batch) => {
+              if (!batch || !batch.length) { resolve(acc); return; }
+              acc.push(...batch);
+              step();
+            }, () => resolve(acc));
+          };
+          step();
+        });
+      }
+
+      async function _walkFsEntry(entry, parentFolder = '') {
+        if (!entry) return [];
+        if (entry.isFile) {
+          const lower = (entry.name || '').toLowerCase();
+          if (_IGNORED_FOLDER_FILES.has(lower) || lower.startsWith('._')) return [];
+          const file = await new Promise((resolve) => entry.file(f => resolve(f), () => resolve(null)));
+          if (!file) return [];
+          if (parentFolder) file._folderGroup = parentFolder;
+          return [file];
+        }
+        if (entry.isDirectory) {
+          const children = await _readAllDirEntries(entry.createReader());
+          children.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }));
+          const out = [];
+          for (const child of children) {
+            const nextFolder = entry.name || parentFolder;
+            out.push(...(await _walkFsEntry(child, nextFolder)));
+          }
+          return out;
+        }
+        return [];
+      }
+
+      window.addEventListener('drop', async (e) => {
         if (internalDragActive || activeSortState) {
           internalDragActive = false;
           activeSortState = null;
@@ -6021,12 +6144,30 @@
           overlay.classList.add('hidden');
           return;
         }
-        if (!e.dataTransfer || !e.dataTransfer.files || !e.dataTransfer.files.length) return;
+        if (!e.dataTransfer) return;
+        const dtItems = Array.from(e.dataTransfer.items || []);
+        const rawFallbackFiles = Array.from(e.dataTransfer.files || []);
+        if (!dtItems.length && !rawFallbackFiles.length) return;
         e.preventDefault();
         dragDepth = 0;
         overlay.classList.add('hidden');
 
-        const droppedFiles = e.dataTransfer.files;
+        // Synchronously snapshot webkitGetAsEntry before any await (browser clears DataTransferItemList async)
+        const entries = dtItems
+          .map(it => (typeof it.webkitGetAsEntry === 'function' ? it.webkitGetAsEntry() : null))
+          .filter(Boolean);
+
+        let droppedFiles = [];
+        if (entries.some(en => en.isDirectory)) {
+          entries.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }));
+          for (const en of entries) {
+            droppedFiles.push(...(await _walkFsEntry(en, '')));
+          }
+        } else {
+          droppedFiles = rawFallbackFiles;
+        }
+        if (!droppedFiles.length) return;
+
         if (activeMainView === 'ocr') {
           addFilesToOcrQueue(droppedFiles);
         } else if (activeMainView === 'pdf') {
@@ -6332,6 +6473,27 @@
       pdfDropZone.addEventListener('click', () => pdfToolInput.click());
       pdfDropZone.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pdfToolInput.click(); } });
       document.getElementById('pdf-add-more-btn').addEventListener('click', () => pdfToolInput.click());
+      const pdfFolderInput = document.getElementById('pdf-folder-input');
+      const pdfAddFolderBtn = document.getElementById('pdf-add-folder-btn');
+      if (pdfAddFolderBtn && pdfFolderInput) {
+        pdfAddFolderBtn.addEventListener('click', () => pdfFolderInput.click());
+        pdfFolderInput.addEventListener('change', (e) => {
+          const picked = Array.from(e.target.files || [])
+            .filter(f => {
+              const low = (f.name || '').toLowerCase();
+              return low !== '.ds_store' && low !== 'thumbs.db' && low !== 'desktop.ini' && !low.startsWith('._');
+            })
+            .map(tagFolderGroupFromRelativePath)
+            .sort((a, b) => {
+              const ga = a._folderGroup || '';
+              const gb = b._folderGroup || '';
+              const gc = ga.localeCompare(gb, undefined, { numeric: true, sensitivity: 'base' });
+              return gc !== 0 ? gc : a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' });
+            });
+          addFilesToPdfTool(picked);
+          pdfFolderInput.value = '';
+        });
+      }
       pdfToolInput.addEventListener('change', e => { addFilesToPdfTool(e.target.files); pdfToolInput.value = ''; });
       document.getElementById('pdf-clear-files-btn').addEventListener('click', () => resetPdfSession(false));
 
@@ -6349,12 +6511,12 @@
       const pdfOptionsCard = document.getElementById('pdf-options-card');
       const debouncedPreviewRefresh = debounce(renderPdfLivePreview, 130);
       pdfOptionsCard.addEventListener('input', (e) => {
-        if (e.target && ['INPUT', 'TEXTAREA'].includes(e.target.tagName) && e.target.id !== 'pdf-tool-input') {
+        if (e.target && ['INPUT', 'TEXTAREA'].includes(e.target.tagName) && e.target.id !== 'pdf-tool-input' && e.target.id !== 'pdf-folder-input') {
           debouncedPreviewRefresh();
         }
       });
       pdfOptionsCard.addEventListener('change', (e) => {
-        if (e.target && ['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target.tagName) && e.target.id !== 'pdf-tool-input') {
+        if (e.target && ['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target.tagName) && e.target.id !== 'pdf-tool-input' && e.target.id !== 'pdf-folder-input') {
           renderPdfLivePreview();
         }
       });
