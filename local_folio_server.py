@@ -61,6 +61,32 @@ ImageOps = _LazyModule("PIL.ImageOps")
 PdfReader = _LazyModule("pypdf", "PdfReader")
 PdfWriter = _LazyModule("pypdf", "PdfWriter")
 
+_heif_registered = False
+_heif_lock = threading.Lock()
+
+
+def _ensure_heif_registered() -> bool:
+    """Lazily register pillow-heif opener with Pillow once so .heic/.heif decode offline."""
+    global _heif_registered
+    if _heif_registered:
+        return True
+    with _heif_lock:
+        if _heif_registered:
+            return True
+        try:
+            import pillow_heif
+            pillow_heif.register_heif_opener()
+            _heif_registered = True
+            return True
+        except Exception:
+            return False
+
+
+def _open_image_bytes(raw_bytes: bytes):
+    """Open raster image bytes via Pillow with lazy HEIC/HEIF support."""
+    _ensure_heif_registered()
+    return Image.open(io.BytesIO(raw_bytes))
+
 def _resolve_resource_dir() -> Path:
     """Resolve bundled resource directory for both source runs and PyInstaller frozen builds."""
     if getattr(sys, "frozen", False) and hasattr(sys, "_MEIPASS"):
@@ -81,7 +107,7 @@ def _resolve_app_version() -> str:
         txt = ver_file.read_text(encoding="utf-8", errors="ignore").strip().lstrip("v")
         if txt:
             return txt
-    return "1.3.2"
+    return "1.4.0"
 
 
 APP_VERSION = _resolve_app_version()
@@ -1562,7 +1588,7 @@ def _ocr_embedded_office_images(
             for name in img_names:
                 try:
                     raw_img = zf.read(name)
-                    pil_img = Image.open(io.BytesIO(raw_img))
+                    pil_img = _open_image_bytes(raw_img)
                     ocr_txt, _, _, _ = run_rapidocr_on_image(pil_img, rotate_mode="0")
                     if ocr_txt.strip():
                         sections.append(f"### Image: {Path(name).name}\n\n{ocr_txt.strip()}")
@@ -1783,7 +1809,7 @@ async def ocr_extract(
                 "engine": "RapidOCR (PaddleOCR ONNX)",
             }
 
-        img = Image.open(io.BytesIO(raw_bytes))
+        img = _open_image_bytes(raw_bytes)
         res_boxes, lines, deg, conf = _run_rapidocr_boxes(
             img, rotate_mode=rotate, ocr_mode=norm_mode
         )
@@ -2127,7 +2153,7 @@ async def pdf_from_images(
     def _add_image_page(doc, img_bytes: bytes):
         import pymupdf
 
-        with Image.open(io.BytesIO(img_bytes)) as im:
+        with _open_image_bytes(img_bytes) as im:
             fmt = (im.format or "").upper()
             exif_orient = im.getexif().get(274, 1)
             if fmt in {"JPEG", "PNG"} and exif_orient == 1:
@@ -2136,11 +2162,17 @@ async def pdf_from_images(
                 clean_bytes = img_bytes
             else:
                 fixed = ImageOps.exif_transpose(im)
+                has_alpha = "A" in fixed.getbands()
                 if fixed.mode not in ("RGB", "RGBA", "L", "LA"):
-                    fixed = fixed.convert("RGBA" if "A" in fixed.getbands() else "RGB")
+                    fixed = fixed.convert("RGBA" if has_alpha else "RGB")
                 iw, ih = fixed.size
                 buf = io.BytesIO()
-                fixed.save(buf, format="PNG")
+                if fmt in {"HEIF", "HEIC"} and not has_alpha:
+                    if fixed.mode != "RGB":
+                        fixed = fixed.convert("RGB")
+                    fixed.save(buf, format="JPEG", quality=92, optimize=True)
+                else:
+                    fixed.save(buf, format="PNG")
                 clean_bytes = buf.getvalue()
 
         # Margin in PDF points (1 mm = 72 / 25.4 pt)
