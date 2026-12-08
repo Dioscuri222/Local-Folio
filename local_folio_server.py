@@ -107,7 +107,7 @@ def _resolve_app_version() -> str:
         txt = ver_file.read_text(encoding="utf-8", errors="ignore").strip().lstrip("v")
         if txt:
             return txt
-    return "1.4.0"
+    return "1.5.0"
 
 
 APP_VERSION = _resolve_app_version()
@@ -1301,6 +1301,32 @@ FAVICON_SVG = (
     '<path d="M16 8a1 1 0 0 1 1 1v8a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V9a1 1 0 0 1 1-1h14a4 4 0 1 1 0 8h-1"/>'
     '<path d="M6 2v2"/></g></svg>'
 )
+
+
+VENDOR_DIR = APP_DIR / "assets" / "vendor"
+_ALLOWED_VENDOR_FILES = {
+    "tailwindcss.js",
+    "lucide.min.js",
+    "jszip.min.js",
+    "marked.min.js",
+    "purify.min.js",
+    "pdf.min.js",
+    "pdf.worker.min.js",
+}
+
+
+@app.get("/vendor/{filename}")
+async def serve_vendor_asset(filename: str):
+    if filename not in _ALLOWED_VENDOR_FILES:
+        raise HTTPException(status_code=404, detail="Vendor asset not found")
+    path = VENDOR_DIR / filename
+    if not path.is_file():
+        raise HTTPException(status_code=404, detail="Vendor asset missing")
+    return FileResponse(
+        path,
+        media_type="application/javascript; charset=utf-8",
+        headers={"Cache-Control": "public, max-age=86400"},
+    )
 
 
 @app.get("/")
