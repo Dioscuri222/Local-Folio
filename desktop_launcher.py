@@ -345,10 +345,18 @@ def _run_gui_window(url: str, icon_path: Path, on_quit, register_force_close=Non
     import tkinter as tk
     from tkinter import messagebox
 
+    def _center_window(win, width: int, height: int) -> None:
+        win.update_idletasks()
+        sw = win.winfo_screenwidth()
+        sh = win.winfo_screenheight()
+        x = max(0, (sw - width) // 2)
+        y = max(0, (sh - height) // 2)
+        win.geometry(f"{width}x{height}+{x}+{y}")
+
     root = tk.Tk()
     root.title("Local-Folio")
-    root.geometry("370x185")
     root.resizable(False, False)
+    _center_window(root, 370, 185)
     root.configure(bg="#faf6f0")
 
     _apply_crisp_window_icons(root, icon_path.parent, icon_path)
@@ -422,6 +430,7 @@ def _run_gui_window(url: str, icon_path: Path, on_quit, register_force_close=Non
             tray_ref["ctrl"].hide()
         root.deiconify()
         root.state("normal")
+        _center_window(root, 370, 185)
         root.lift()
         root.focus_force()
 
@@ -430,6 +439,7 @@ def _run_gui_window(url: str, icon_path: Path, on_quit, register_force_close=Non
             return
         if root.state() == "withdrawn":
             show_window()
+        root.update_idletasks()
         confirmed = messagebox.askyesno(
             "Close Local-Folio",
             "Are you sure you want to close Local-Folio?\n\nThis will stop the local server.",
