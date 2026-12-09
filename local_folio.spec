@@ -24,7 +24,7 @@ def _build_win_version_info():
     except Exception:
         return None
 
-    raw_ver = os.environ.get("LOCAL_FOLIO_VERSION", "1.5.1").strip().lstrip("v")
+    raw_ver = os.environ.get("LOCAL_FOLIO_VERSION", "1.5.2").strip().lstrip("v")
     nums = [int(x) for x in re.findall(r"\d+", raw_ver)[:4]]
     while len(nums) < 4:
         nums.append(0)
