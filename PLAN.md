@@ -89,3 +89,5 @@
   - [x] **WCAG AA, Copywriting, Search & Motion (`local-folio.html`):** perbaiki kontras `--gold` (5.65:1) & `--border-strong` (>3.2:1), focus ring search bar, tap target 44px, hapus em-dash/emoji/`transition-all`/excessive `backdrop-blur`, Recently Used strip, fix ranking search prefix (`word` → `Word to PDF`), dan diagonal View Transitions theme wipe.
 - [x] **v1.5.1 — Unified Ambient Dual-Wave Progress Background:**
   - [x] **Dual-Wave Background (`local-folio.html`):** seragamkan dual-wave `0% → 100%` (tanpa angka) ke semua tab (MarkItDown, Image OCR, PDF Tools) dan hapus garis putih horizontal di bawah crest (`box-shadow` seam removed).
+- [x] **v1.5.2 — Centered Desktop Launcher & Quit Dialog:**
+  - [x] **Launcher Centering (`desktop_launcher.py`):** pusatkan jendela utama `Local-Folio` (`_center_window`) saat startup & restore dari tray, serta pastikan `update_idletasks()` dipanggil sebelum `messagebox.askyesno(..., parent=root)` agar dialog konfirmasi Close muncul tepat di tengah.
