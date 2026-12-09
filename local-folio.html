@@ -588,6 +588,82 @@
       animation: btn-spark-pop 520ms var(--ease-smooth-out) var(--sd, 0ms) forwards;
     }
 
+    /* ── Ambient Background Progress Wave (0->100%, 60fps GPU-composited) ── */
+    .bg-wave-layer {
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+      pointer-events: none;
+      overflow: hidden;
+      opacity: 0;
+      transition: opacity 420ms var(--ease-smooth-out);
+    }
+    .bg-wave-layer[data-active="true"] {
+      opacity: 1;
+    }
+    .bg-wave-fill {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: -14vh;
+      height: 124vh;
+      transform: translate3d(0, 108%, 0);
+      will-change: transform;
+    }
+    .bg-wave-crest {
+      position: absolute;
+      left: 0;
+      bottom: 100%;
+      width: 200%;
+      height: 88px;
+      display: block;
+      transform: translate3d(0, 1px, 0);
+      will-change: transform;
+    }
+    .bg-wave-body {
+      position: absolute;
+      inset: 0;
+    }
+    @keyframes bg-wave-drift-a {
+      0% { transform: translate3d(0, 1px, 0); }
+      100% { transform: translate3d(-50%, 1px, 0); }
+    }
+    @keyframes bg-wave-drift-b {
+      0% { transform: translate3d(-50%, 1px, 0); }
+      100% { transform: translate3d(0, 1px, 0); }
+    }
+    .bg-wave-layer[data-active="true"] .bg-wave-crest--front {
+      animation: bg-wave-drift-a 7.5s linear infinite;
+    }
+    .bg-wave-layer[data-active="true"] .bg-wave-crest--back {
+      animation: bg-wave-drift-b 12s linear infinite;
+    }
+
+    .bg-wave-crest--front {
+      color: rgba(143, 79, 36, 0.22);
+      height: 108px;
+      filter: drop-shadow(0 -3px 6px rgba(143, 79, 36, 0.18));
+    }
+    .bg-wave-crest--back {
+      color: rgba(135, 93, 44, 0.14);
+      height: 122px;
+    }
+    .bg-wave-body {
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(180deg, rgba(143, 79, 36, 0.22) 0%, rgba(135, 93, 44, 0.18) 45%, rgba(143, 79, 36, 0.26) 100%);
+    }
+    html.dark .bg-wave-crest--front {
+      color: rgba(221, 160, 104, 0.22);
+      filter: drop-shadow(0 -3px 8px rgba(221, 160, 104, 0.20));
+    }
+    html.dark .bg-wave-crest--back {
+      color: rgba(201, 154, 98, 0.13);
+    }
+    html.dark .bg-wave-body {
+      background: linear-gradient(180deg, rgba(221, 160, 104, 0.22) 0%, rgba(201, 154, 98, 0.16) 50%, rgba(221, 160, 104, 0.26) 100%);
+    }
+
     /* ── Interactive Visual Crop PDF Overlay (8 Handles + 2-Way Real-Time Sync) ── */
     .crop-stage {
       position: absolute;
@@ -645,6 +721,19 @@
   </style>
 </head>
 <body class="min-h-screen overflow-x-hidden antialiased selection:bg-[var(--accent-soft)] selection:text-[var(--accent)] flex flex-col">
+
+  <!-- Ambient Background Progress Wave (Dual-wave 0->100%) -->
+  <div id="bg-progress-wave" class="bg-wave-layer" data-active="false" aria-hidden="true">
+    <div id="bg-progress-wave-fill" class="bg-wave-fill">
+      <svg class="bg-wave-crest bg-wave-crest--back" viewBox="0 0 1200 120" preserveAspectRatio="none">
+        <path fill="currentColor" d="M0,62 C150,18 300,104 450,62 C600,20 750,104 900,62 C1050,20 1125,44 1200,62 L1200,120 L0,120 Z"/>
+      </svg>
+      <svg class="bg-wave-crest bg-wave-crest--front" viewBox="0 0 1200 120" preserveAspectRatio="none">
+        <path fill="currentColor" d="M0,56 C120,96 240,16 360,56 C480,96 600,16 720,56 C840,96 960,16 1080,56 C1140,76 1170,66 1200,56 L1200,120 L0,120 Z"/>
+      </svg>
+      <div class="bg-wave-body"></div>
+    </div>
+  </div>
 
   <div id="sr-announcement" class="sr-only" aria-live="polite"></div>
 
@@ -765,7 +854,7 @@
   <!-- ═══════════════════════════════════════════════════════════════════════════
        VIEW 1: MARKITDOWN CONVERTER (Unlimited Batch + URL)
   ═══════════════════════════════════════════════════════════════════════════ -->
-  <main id="view-convert" class="flex-grow w-full max-w-[1440px] mx-auto px-4 sm:px-6 py-6 sm:py-8 flex flex-col justify-center items-center cafe-aura">
+  <main id="view-convert" class="relative z-10 flex-grow w-full max-w-[1440px] mx-auto px-4 sm:px-6 py-6 sm:py-8 flex flex-col justify-center items-center cafe-aura">
 
     <section id="upload-section" aria-labelledby="upload-heading" class="w-full max-w-2xl space-y-3">
       <h2 id="upload-heading" class="sr-only">Document Upload Area</h2>
@@ -920,7 +1009,7 @@
   <!-- ═══════════════════════════════════════════════════════════════════════════
        VIEW 2: LOCAL IMAGE & PDF OCR (Batch RapidOCR — Baidu PaddleOCR ONNX)
   ═══════════════════════════════════════════════════════════════════════════ -->
-  <section id="view-ocr" class="hidden t-view-enter flex-grow w-full max-w-[1440px] mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-5">
+  <section id="view-ocr" class="relative z-10 hidden t-view-enter flex-grow w-full max-w-[1440px] mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-5">
     <div class="flex flex-wrap items-end justify-between gap-4 border-b border-[var(--border-hairline)] pb-4">
       <div>
         <h2 class="font-serif text-2xl sm:text-3xl font-bold text-[var(--ink-primary)]">Local Batch Image &amp; Photo OCR</h2>
@@ -1056,7 +1145,7 @@
   <!-- ═══════════════════════════════════════════════════════════════════════════
        VIEW 3: LOCAL PDF TOOLKIT (iLovePDF Layout in Cafe Theme)
   ═══════════════════════════════════════════════════════════════════════════ -->
-  <section id="view-pdf" class="hidden t-view-enter flex-grow w-full max-w-[1440px] mx-auto px-4 sm:px-6 py-8 sm:py-10">
+  <section id="view-pdf" class="relative z-10 hidden t-view-enter flex-grow w-full max-w-[1440px] mx-auto px-4 sm:px-6 py-8 sm:py-10">
 
     <!-- State A: iLovePDF-Style Tool Directory -->
     <div id="pdf-directory-view" class="space-y-8">
@@ -2470,6 +2559,94 @@
       return `${m}:${s}`;
     }
 
+    const AmbientWaveProgress = (() => {
+      const layer = document.getElementById('bg-progress-wave');
+      const fill = document.getElementById('bg-progress-wave-fill');
+      let currentPct = 0;
+      let targetPct = 0;
+      let running = false;
+      let rafId = null;
+      let hideTimer = null;
+      let resetTimer = null;
+      let driftTimer = null;
+
+      function applyTransform(pct) {
+        if (!fill) return;
+        const clamped = Math.max(0, Math.min(100, pct));
+        // 0% -> 108% (below bottom), 100% -> 0% (covers full viewport)
+        const yPct = (100 - clamped) * 1.08;
+        fill.style.transform = `translate3d(0, ${yPct.toFixed(2)}%, 0)`;
+      }
+
+      function tick() {
+        const diff = targetPct - currentPct;
+        if (Math.abs(diff) < 0.2) {
+          currentPct = targetPct;
+          applyTransform(currentPct);
+          rafId = null;
+          return;
+        }
+        currentPct += diff * 0.14;
+        applyTransform(currentPct);
+        rafId = requestAnimationFrame(tick);
+      }
+
+      function ensureLoop() {
+        if (!rafId) rafId = requestAnimationFrame(tick);
+      }
+
+      function setVariant(variant) {
+        if (layer) layer.setAttribute('data-variant', variant === 'rich' ? 'rich' : 'subtle');
+      }
+
+      function update({ active, pct, indeterminate }) {
+        if (!layer || !fill) return;
+        if (active) {
+          if (hideTimer) { clearTimeout(hideTimer); hideTimer = null; }
+          if (resetTimer) { clearTimeout(resetTimer); resetTimer = null; }
+          if (!running) {
+            running = true;
+            currentPct = 0;
+            applyTransform(0);
+            layer.setAttribute('data-active', 'true');
+          }
+          if (indeterminate) {
+            if (targetPct < 22) targetPct = 22;
+            if (!driftTimer) {
+              driftTimer = setInterval(() => {
+                if (running && targetPct < 55) {
+                  targetPct = Math.min(55, targetPct + 4);
+                  ensureLoop();
+                }
+              }, 700);
+            }
+          } else {
+            if (driftTimer) { clearInterval(driftTimer); driftTimer = null; }
+            targetPct = Math.max(targetPct, Math.max(4, Math.min(100, Number(pct) || 0)));
+          }
+          ensureLoop();
+        } else if (running) {
+          running = false;
+          if (driftTimer) { clearInterval(driftTimer); driftTimer = null; }
+          const completed = Number(pct) >= 100;
+          targetPct = completed ? 100 : currentPct;
+          ensureLoop();
+          hideTimer = setTimeout(() => {
+            layer.setAttribute('data-active', 'false');
+            resetTimer = setTimeout(() => {
+              if (!running) {
+                currentPct = 0;
+                targetPct = 0;
+                applyTransform(0);
+              }
+            }, 440);
+          }, completed ? 260 : 80);
+        }
+      }
+
+      return { setVariant, update };
+    })();
+
     function updateSettingsProgress({ active, title, detail, pct, counts, indeterminate = false }) {
       const dot = document.getElementById('settings-progress-dot');
       const titleEl = document.getElementById('settings-progress-title');
@@ -2490,6 +2667,7 @@
       if (pctEl) pctEl.textContent = indeterminate ? '...' : `${safePct}%`;
       bar.style.transform = `translateX(${(indeterminate ? 100 : safePct) - 100}%)`;
       bar.classList.toggle('progress-bar-running', Boolean(active));
+      AmbientWaveProgress.update({ active: Boolean(active), pct: safePct, indeterminate: Boolean(indeterminate) });
 
       if (dot) {
         dot.className = active
