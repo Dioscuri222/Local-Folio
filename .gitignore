@@ -31,3 +31,8 @@ Thumbs.db
 
 # Hugging Face Spaces deployment bundle (kept local, not pushed to GitHub)
 hf-space/
+
+# Local diagnostic logs & private problem notes (never push to GitHub)
+logs/
+*.log
+problem/
