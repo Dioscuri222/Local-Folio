@@ -1,6 +1,32 @@
+<div align="center">
+
 # Local-Folio
 
-**Local-Folio** is a 100% local, privacy-first web suite for **document-to-Markdown conversion**, **offline batch OCR (including rotated photos & scanned PDFs)**, and a **29-tool iLovePDF-style PDF Studio** - with zero file-count limits and zero cloud uploads.
+<p>
+  <a href="https://huggingface.co/spaces/Dioscuri222/local-folio">
+    <img src="https://img.shields.io/badge/%F0%9F%A4%97%20TRY%20IT%20OUT-HUGGING%20FACE%20SPACE-ffd21e?style=for-the-badge&labelColor=1e2330" alt="Try it out on Hugging Face Space" />
+  </a>
+  <a href="https://github.com/Dioscuri222/Local-Folio">
+    <img src="https://img.shields.io/badge/PROJECT-GITHUB%20REPO-56b6e6?style=for-the-badge&logo=github&logoColor=white&labelColor=1e2330" alt="GitHub Repo" />
+  </a>
+  <img src="https://img.shields.io/badge/ENGINE-MARKITDOWN%20%2B%20RAPIDOCR-5ad496?style=for-the-badge&labelColor=1e2330" alt="Engine MarkItDown + RapidOCR" />
+</p>
+
+<p>
+  <img src="https://img.shields.io/badge/PYTHON-3.10%2B-8be2b0?style=for-the-badge&logo=python&logoColor=white&labelColor=1e2330" alt="Python 3.10+" />
+  <img src="https://img.shields.io/badge/BACKEND-FASTAPI%20%2B%20PYMUPDF-f08088?style=for-the-badge&logo=fastapi&logoColor=white&labelColor=1e2330" alt="FastAPI + PyMuPDF" />
+  <img src="https://img.shields.io/badge/PRIVACY-100%25%20OFFLINE-a79bfa?style=for-the-badge&labelColor=1e2330" alt="100% Offline" />
+</p>
+
+<p>
+  <a href="https://huggingface.co/spaces/Dioscuri222/local-folio">
+    <img src="https://img.shields.io/badge/%F0%9F%9A%80%20LIVE%20DEMO-LAUNCH%20HUGGING%20FACE%20SPACE-56b6e6?style=for-the-badge&labelColor=1e2330" alt="Launch Hugging Face Space" />
+  </a>
+</p>
+
+</div>
+
+**Local-Folio** is a 100% local, privacy-first web suite for **document-to-Markdown conversion**, **offline batch OCR (including rotated photos, HEIC, & scanned PDFs)**, and a **29-tool iLovePDF-style PDF Studio** - with zero file-count limits and zero cloud uploads.
 
 ## Download & Try Online
 - **All Releases:** [GitHub Releases](https://github.com/Dioscuri222/Local-Folio/releases)
