@@ -38,3 +38,8 @@ local_folio.spec
 build_exe.py
 scripts/generate_icon.py
 assets/
+
+# Local diagnostic logs & private problem notes (never push to GitHub)
+logs/
+*.log
+problem/
