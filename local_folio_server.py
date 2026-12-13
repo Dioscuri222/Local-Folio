@@ -1,11 +1,14 @@
 from __future__ import annotations
 
 import asyncio
+import faulthandler
+import gc
 import hashlib
 import importlib
 import io
 import ipaddress
 import json
+import logging
 import os
 import re
 import socket
@@ -14,11 +17,13 @@ import sys
 import tempfile
 import threading
 import time
+import traceback
 import urllib.error
 import urllib.request
 import zipfile
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
+from logging.handlers import RotatingFileHandler
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 from urllib.parse import urlparse
@@ -107,7 +112,7 @@ def _resolve_app_version() -> str:
         txt = ver_file.read_text(encoding="utf-8", errors="ignore").strip().lstrip("v")
         if txt:
             return txt
-    return "1.5.2"
+    return "1.6.0"
 
 
 APP_VERSION = _resolve_app_version()
@@ -377,8 +382,224 @@ OFFLINE_DOWNLOAD_URL = os.environ.get(
     "FOLIO_OFFLINE_URL", "https://github.com/Dioscuri222/Local-Folio"
 )
 
+_logger = logging.getLogger("local_folio")
+_logger.setLevel(logging.INFO)
+_logger.propagate = False
+_crash_log_fh: Any = None
+_log_dir_active: Optional[Path] = None
+_last_activity_ts: float = time.monotonic()
+_last_idle_trim_ts: float = 0.0
+_active_requests: int = 0
+_active_requests_lock = threading.Lock()
+_watchdog_stop = threading.Event()
+_client_log_lock = threading.Lock()
+_client_log_timestamps: List[float] = []
+
+
+def _resolve_log_dir() -> Path:
+    env_dir = os.environ.get("LOCAL_FOLIO_LOG_DIR", "").strip()
+    if env_dir:
+        log_dir = Path(env_dir)
+    elif _is_portable_runtime() or not getattr(sys, "frozen", False):
+        log_dir = _resolve_app_dir() / "logs"
+    else:
+        base = os.environ.get("LOCALAPPDATA") or tempfile.gettempdir()
+        log_dir = Path(base) / "Local-Folio" / "logs"
+    try:
+        log_dir.mkdir(parents=True, exist_ok=True)
+        return log_dir
+    except OSError:
+        fallback = Path(os.environ.get("LOCALAPPDATA") or tempfile.gettempdir()) / "Local-Folio" / "logs"
+        fallback.mkdir(parents=True, exist_ok=True)
+        return fallback
+
+
+def _setup_local_logging() -> Optional[Path]:
+    global _crash_log_fh, _log_dir_active
+    if IS_ONLINE_MODE and not os.environ.get("LOCAL_FOLIO_LOG_DIR", "").strip():
+        return None
+    if _logger.handlers:
+        return _log_dir_active
+    try:
+        log_dir = _resolve_log_dir()
+        handler = RotatingFileHandler(
+            log_dir / "app.log",
+            maxBytes=5 * 1024 * 1024,
+            backupCount=3,
+            encoding="utf-8",
+        )
+        handler.setFormatter(
+            logging.Formatter("[%(asctime)s] [%(levelname)s] [%(name)s] %(message)s", "%Y-%m-%d %H:%M:%S")
+        )
+        _logger.addHandler(handler)
+        _crash_log_fh = (log_dir / "crash_hang.log").open("a", encoding="utf-8", buffering=1)
+        faulthandler.enable(file=_crash_log_fh, all_threads=True)
+        _log_dir_active = log_dir
+        return log_dir
+    except Exception:
+        return None
+
+
+def _sanitize_log_text(raw: Any, max_len: int = 1000) -> str:
+    # Strip control characters and newlines so client payloads cannot forge log lines.
+    cleaned = re.sub(r"[\x00-\x1f\x7f]+", " ", str(raw or "")).strip()
+    return cleaned[:max_len]
+
+
+def _get_rss_mb() -> float:
+    try:
+        if sys.platform == "win32":
+            import ctypes
+            from ctypes import wintypes
+
+            class _PROCESS_MEMORY_COUNTERS(ctypes.Structure):
+                _fields_ = [
+                    ("cb", wintypes.DWORD),
+                    ("PageFaultCount", wintypes.DWORD),
+                    ("PeakWorkingSetSize", ctypes.c_size_t),
+                    ("WorkingSetSize", ctypes.c_size_t),
+                    ("QuotaPeakPagedPoolUsage", ctypes.c_size_t),
+                    ("QuotaPagedPoolUsage", ctypes.c_size_t),
+                    ("QuotaPeakNonPagedPoolUsage", ctypes.c_size_t),
+                    ("QuotaNonPagedPoolUsage", ctypes.c_size_t),
+                    ("PagefileUsage", ctypes.c_size_t),
+                    ("PeakPagefileUsage", ctypes.c_size_t),
+                ]
+
+            pmc = _PROCESS_MEMORY_COUNTERS()
+            pmc.cb = ctypes.sizeof(_PROCESS_MEMORY_COUNTERS)
+            kernel32 = ctypes.windll.kernel32
+            psapi = ctypes.windll.psapi
+            kernel32.GetCurrentProcess.restype = wintypes.HANDLE
+            psapi.GetProcessMemoryInfo.argtypes = [wintypes.HANDLE, ctypes.c_void_p, wintypes.DWORD]
+            psapi.GetProcessMemoryInfo.restype = wintypes.BOOL
+            handle = kernel32.GetCurrentProcess()
+            if psapi.GetProcessMemoryInfo(handle, ctypes.byref(pmc), pmc.cb):
+                return pmc.WorkingSetSize / (1024.0 * 1024.0)
+        else:
+            import resource
+
+            return resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024.0
+    except Exception:
+        pass
+    return 0.0
+
+
+def _trim_memory(reason: str = "post-job") -> Tuple[float, float]:
+    before = _get_rss_mb()
+    try:
+        mod = sys.modules.get("pymupdf")
+        if mod is not None and hasattr(mod, "TOOLS"):
+            mod.TOOLS.store_shrink(100)
+    except Exception:
+        pass
+    gc.collect()
+    if sys.platform == "win32":
+        try:
+            import ctypes
+            from ctypes import wintypes
+
+            # Return idle working-set pages to Windows without harming active heap objects.
+            kernel32 = ctypes.windll.kernel32
+            kernel32.GetCurrentProcess.restype = wintypes.HANDLE
+            kernel32.SetProcessWorkingSetSize.argtypes = [wintypes.HANDLE, ctypes.c_size_t, ctypes.c_size_t]
+            kernel32.SetProcessWorkingSetSize.restype = wintypes.BOOL
+            kernel32.SetProcessWorkingSetSize(kernel32.GetCurrentProcess(), ctypes.c_size_t(-1), ctypes.c_size_t(-1))
+        except Exception:
+            pass
+    after = _get_rss_mb()
+    if reason == "idle" or (before - after) >= 5.0:
+        _logger.info("Memory trim (%s): before=%.1f MB -> after=%.1f MB", reason, before, after)
+    return before, after
+
+
+def _unload_ocr_if_idle() -> bool:
+    global _ocr_engine, _ocr_engine_power_mode, _ocr_backend_label
+    # Non-blocking acquisition in canonical order (_ocr_lock -> _ocr_infer_lock) prevents AB-BA deadlock.
+    if not _ocr_lock.acquire(blocking=False):
+        return False
+    unloaded = False
+    try:
+        if not _ocr_infer_lock.acquire(blocking=False):
+            return False
+        try:
+            if _ocr_engine is not None:
+                _ocr_engine = None
+                _ocr_engine_power_mode = None
+                _ocr_backend_label = "Idle (unloaded — loads on next OCR)"
+                unloaded = True
+        finally:
+            _ocr_infer_lock.release()
+    finally:
+        _ocr_lock.release()
+    before, after = _trim_memory(reason="idle")
+    if unloaded:
+        _logger.info("Idle OCR engine unloaded: RSS %.1f MB -> %.1f MB", before, after)
+    return unloaded
+
+
+def _watchdog_loop() -> None:
+    global _last_idle_trim_ts
+    try:
+        idle_sec = float(os.environ.get("LOCAL_FOLIO_IDLE_UNLOAD_SEC", "600"))
+    except ValueError:
+        idle_sec = 600.0
+    try:
+        hang_sec = float(os.environ.get("LOCAL_FOLIO_HANG_TIMEOUT_SEC", "90"))
+    except ValueError:
+        hang_sec = 90.0
+
+    poll_sec = 60.0
+    if idle_sec > 0:
+        poll_sec = min(poll_sec, max(0.5, idle_sec / 2.0))
+    if hang_sec > 0:
+        poll_sec = min(poll_sec, max(0.5, hang_sec / 2.0))
+
+    while not _watchdog_stop.wait(poll_sec):
+        now_wall = time.time()
+        has_running = False
+        stalled_jobs: List[Tuple[str, float, str]] = []
+        with _jobs_lock:
+            for jid, job in _jobs.items():
+                if job.get("status") == "running":
+                    has_running = True
+                    age = now_wall - float(job.get("updated_at", now_wall))
+                    if hang_sec > 0 and age >= hang_sec and not job.get("hang_dumped"):
+                        job["hang_dumped"] = True
+                        stalled_jobs.append((jid, age, str(job.get("detail", ""))))
+
+        for jid, age, detail in stalled_jobs:
+            _logger.warning("Possible hang detected on job=%s (stalled %.0fs): %s", jid, age, detail)
+            if _crash_log_fh is not None:
+                try:
+                    ts = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+                    _crash_log_fh.write(f"\n[{ts}] HANG WATCHDOG job={jid} stalled={age:.0f}s detail={detail}\n")
+                    faulthandler.dump_traceback(file=_crash_log_fh, all_threads=True)
+                    _crash_log_fh.flush()
+                except Exception:
+                    pass
+
+        with _active_requests_lock:
+            in_flight = _active_requests > 0
+
+        if not has_running and not in_flight and idle_sec > 0:
+            idle_for = time.monotonic() - _last_activity_ts
+            if idle_for >= idle_sec and (_ocr_engine is not None or _last_activity_ts > _last_idle_trim_ts):
+                _unload_ocr_if_idle()
+                _last_idle_trim_ts = time.monotonic()
+
+
 @asynccontextmanager
 async def _lifespan(_app: FastAPI):
+    _setup_local_logging()
+    _watchdog_stop.clear()
+    _logger.info(
+        "Server starting: version=%s mode=%s rss=%.1f MB",
+        APP_VERSION,
+        "online" if IS_ONLINE_MODE else ("portable" if _is_portable_runtime() else "installed"),
+        _get_rss_mb(),
+    )
+
     def _prewarm() -> None:
         time.sleep(0.35)
         for mod_name in ("PIL.Image", "pymupdf", "pypdf", "markitdown"):
@@ -388,7 +609,17 @@ async def _lifespan(_app: FastAPI):
                 pass
 
     threading.Thread(target=_prewarm, daemon=True).start()
-    yield
+    threading.Thread(target=_watchdog_loop, name="local-folio-watchdog", daemon=True).start()
+    try:
+        yield
+    finally:
+        _watchdog_stop.set()
+        _logger.info("Server shutting down: rss=%.1f MB", _get_rss_mb())
+        for h in list(_logger.handlers):
+            try:
+                h.flush()
+            except Exception:
+                pass
 
 
 app = FastAPI(title="Local-Folio — Local PDF, OCR & Markdown Suite", lifespan=_lifespan)
@@ -493,30 +724,55 @@ async def stream_upload_to_path(upload: UploadFile, dest_path: Path, chunk_size:
 
 @app.middleware("http")
 async def add_server_timing_and_trace(request: Request, call_next):
-    if IS_ONLINE_MODE and request.method == "POST" and request.url.path.startswith("/api/"):
-        # Hard guard on total HTTP body size in online mode (allows multi-file overhead)
-        cl = request.headers.get("content-length")
-        max_req_bytes = ONLINE_MAX_FILES * ONLINE_MAX_FILE_BYTES + (2 * 1024 * 1024)
-        if cl and cl.isdigit() and int(cl) > max_req_bytes:
-            return JSONResponse(
-                status_code=413,
-                content={
-                    "detail": f"Online mode limit exceeded: max {ONLINE_MAX_FILES} files and < {int(ONLINE_MAX_FILE_MB)} MB per file. Download the offline version for unlimited usage."
-                },
-            )
-    t0 = time.perf_counter()
-    response = await call_next(request)
-    dur_ms = (time.perf_counter() - t0) * 1000.0
-    response.headers["Server-Timing"] = f"app;dur={dur_ms:.1f}"
-    cd = response.headers.get("content-disposition")
-    if cd and 'filename="' in cd:
-        m = re.search(r'filename="([^"]*)"', cd)
-        if m:
-            safe_name = format_local_folio_filename(m.group(1))
-            response.headers["Content-Disposition"] = f'attachment; filename="{safe_name}"'
-    if dur_ms >= 1500.0 and not request.url.path.startswith("/api/jobs/"):
-        print(f"[Local-Folio][Slow] {request.method} {request.url.path} took {dur_ms:.0f}ms")
-    return response
+    global _last_activity_ts, _active_requests
+    path = request.url.path
+    is_work_req = (
+        path.startswith("/api/")
+        and path not in ("/api/health", "/api/update-check", "/api/client-log")
+        and not path.startswith("/api/jobs/")
+    )
+    if is_work_req:
+        _last_activity_ts = time.monotonic()
+        with _active_requests_lock:
+            _active_requests += 1
+
+    try:
+        if IS_ONLINE_MODE and request.method == "POST" and path.startswith("/api/"):
+            # Hard guard on total HTTP body size in online mode (allows multi-file overhead)
+            cl = request.headers.get("content-length")
+            max_req_bytes = ONLINE_MAX_FILES * ONLINE_MAX_FILE_BYTES + (2 * 1024 * 1024)
+            if cl and cl.isdigit() and int(cl) > max_req_bytes:
+                return JSONResponse(
+                    status_code=413,
+                    content={
+                        "detail": f"Online mode limit exceeded: max {ONLINE_MAX_FILES} files and < {int(ONLINE_MAX_FILE_MB)} MB per file. Download the offline version for unlimited usage."
+                    },
+                )
+        t0 = time.perf_counter()
+        try:
+            response = await call_next(request)
+        except Exception:
+            _logger.error("Unhandled error on %s %s:\n%s", request.method, path, traceback.format_exc())
+            raise
+        dur_ms = (time.perf_counter() - t0) * 1000.0
+        response.headers["Server-Timing"] = f"app;dur={dur_ms:.1f}"
+        cd = response.headers.get("content-disposition")
+        if cd and 'filename="' in cd:
+            m = re.search(r'filename="([^"]*)"', cd)
+            if m:
+                safe_name = format_local_folio_filename(m.group(1))
+                response.headers["Content-Disposition"] = f'attachment; filename="{safe_name}"'
+        if dur_ms >= 1500.0 and not path.startswith("/api/jobs/"):
+            print(f"[Local-Folio][Slow] {request.method} {path} took {dur_ms:.0f}ms")
+            _logger.warning("Slow request: %s %s took %.0fms (rss=%.1f MB)", request.method, path, dur_ms, _get_rss_mb())
+        elif response.status_code >= 500:
+            _logger.error("HTTP %d on %s %s (%.0fms)", response.status_code, request.method, path, dur_ms)
+        return response
+    finally:
+        if is_work_req:
+            _last_activity_ts = time.monotonic()
+            with _active_requests_lock:
+                _active_requests = max(0, _active_requests - 1)
 
 # Thread-safe live job progress & cancellation registry
 _jobs_lock = threading.Lock()
@@ -1355,6 +1611,8 @@ async def health_check():
         "desktop_mode": (not IS_ONLINE_MODE) and sys.platform == "win32",
         "runtime_mode": "portable" if _is_portable_runtime() else "installed",
         "ocr_backend": _ocr_backend_label,
+        "ocr_loaded": _ocr_engine is not None,
+        "rss_mb": round(_get_rss_mb(), 1),
         "limits": {
             "max_files": ONLINE_MAX_FILES,
             "max_file_mb": ONLINE_MAX_FILE_MB,
@@ -1362,6 +1620,47 @@ async def health_check():
         "offline_url": OFFLINE_DOWNLOAD_URL,
         "features": ["microsoft-markitdown", "rapidocr-onnx", "pdf-tools", "live-progress", "auto-updater"],
     }
+
+
+@app.post("/api/client-log")
+async def ingest_client_log(request: Request):
+    if IS_ONLINE_MODE:
+        raise HTTPException(status_code=403, detail="Disabled in online mode.")
+    client_host = request.client.host if request.client else ""
+    if client_host not in ("127.0.0.1", "::1", "localhost", "testclient"):
+        raise HTTPException(status_code=403, detail="Localhost only.")
+
+    now = time.monotonic()
+    with _client_log_lock:
+        _client_log_timestamps[:] = [t for t in _client_log_timestamps if now - t < 60.0]
+        if len(_client_log_timestamps) >= 30:
+            return JSONResponse(status_code=429, content={"ok": False, "detail": "Rate limited"})
+        _client_log_timestamps.append(now)
+
+    raw_body = await request.body()
+    if len(raw_body) > 8192:
+        raise HTTPException(status_code=413, detail="Log payload too large.")
+    try:
+        payload = json.loads(raw_body.decode("utf-8", errors="replace"))
+        if not isinstance(payload, dict):
+            payload = {"message": str(payload)}
+    except Exception:
+        payload = {"message": raw_body.decode("utf-8", errors="replace")}
+
+    level = str(payload.get("level", "error")).lower()
+    if level not in ("error", "warn", "info"):
+        level = "error"
+    msg = _sanitize_log_text(payload.get("message", ""), 1000)
+    src = _sanitize_log_text(payload.get("source", ""), 200)
+    line = _sanitize_log_text(payload.get("line", ""), 20)
+    entry = f"[Client] {msg}" + (f" ({src}:{line})" if src else "")
+    if level == "info":
+        _logger.info("%s", entry[:1000])
+    elif level == "warn":
+        _logger.warning("%s", entry[:1000])
+    else:
+        _logger.error("%s", entry[:1000])
+    return {"ok": True}
 
 
 @app.get("/api/update-check")
@@ -1720,7 +2019,10 @@ async def convert_file(
         return JSONResponse(status_code=499, content={"error": str(exc)})
     except Exception as exc:
         _job_finish(job_id, "error", str(exc))
+        _logger.error("Convert error on %s: %s\n%s", filename, exc, traceback.format_exc())
         return JSONResponse(status_code=500, content={"error": str(exc)})
+    finally:
+        _trim_memory("post-job")
 
 
 @app.post("/api/convert-url")
@@ -1866,7 +2168,10 @@ async def ocr_extract(
         return JSONResponse(status_code=499, content={"error": str(exc)})
     except Exception as exc:
         _job_finish(job_id, "error", str(exc))
+        _logger.error("OCR error on %s: %s\n%s", filename, exc, traceback.format_exc())
         return JSONResponse(status_code=500, content={"error": str(exc)})
+    finally:
+        _trim_memory("post-job")
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -1921,6 +2226,7 @@ async def pdf_merge(
             out_bytes = out_doc.tobytes(deflate=True)
         finally:
             out_doc.close()
+            _trim_memory("post-job")
 
         _job_finish(job_id, "done", f"Merged {len(raw_items)} files ({total_pages} pages)")
         return out_bytes, total_pages
@@ -2099,6 +2405,8 @@ async def pdf_compress(
     except Exception as exc:
         _job_finish(job_id, "error", str(exc))
         raise HTTPException(status_code=500, detail=str(exc))
+    finally:
+        _trim_memory("post-job")
 
 
 @app.post("/api/pdf/to-images")
@@ -2141,6 +2449,7 @@ async def pdf_to_images(
                     _job_update(job_id, step_i, len(indices), f"Rendered page {idx + 1} ({step_i}/{len(indices)})")
         finally:
             doc.close()
+            _trim_memory("post-job")
         zip_buf.seek(0)
         _job_finish(job_id, "done", f"Rendered {len(indices)} pages")
         return zip_buf, len(indices)
@@ -2272,6 +2581,8 @@ async def pdf_from_images(
     except Exception as exc:
         _job_finish(job_id, "error", str(exc))
         raise HTTPException(status_code=500, detail=str(exc))
+    finally:
+        _trim_memory("post-job")
 
 
 @app.post("/api/pdf/remove-pages")
@@ -2515,6 +2826,8 @@ async def pdf_ocr_download(
     except Exception as exc:
         _job_finish(job_id, "error", str(exc))
         raise HTTPException(status_code=500, detail=str(exc))
+    finally:
+        _trim_memory("post-job")
 
 
 # Register all extended PDF & Office tools (Watermark, Page Numbers, Crop, Redact, Repair,

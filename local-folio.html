@@ -18,6 +18,26 @@
         document.write('<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600;700&family=IBM+Plex+Mono:wght@400;600&family=Outfit:wght@400;600;700&display=optional" rel="stylesheet">');
       }
       try { if (localStorage.getItem('folio-cafe-theme') === 'dark') document.documentElement.classList.add('dark'); } catch (_) {}
+      if (isLocal) {
+        var sentCount = 0;
+        var reportErr = function (msg, src, line) {
+          if (sentCount >= 10) return;
+          sentCount += 1;
+          try {
+            fetch('/api/client-log', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ level: 'error', message: String(msg || '').slice(0, 1000), source: String(src || '').slice(0, 200), line: line || '' }),
+              keepalive: true,
+            }).catch(function () {});
+          } catch (_) {}
+        };
+        window.addEventListener('error', function (e) { reportErr(e && e.message, e && e.filename, e && e.lineno); });
+        window.addEventListener('unhandledrejection', function (e) {
+          var r = e && e.reason;
+          reportErr(r && (r.stack || r.message) ? (r.message || String(r)) : String(r || 'Unhandled rejection'), 'promise', '');
+        });
+      }
       document.write('<script src="' + (isLocal ? '/vendor/tailwindcss.js' : 'https://cdn.tailwindcss.com') + '"><\/script>');
     })();
   </script>
