@@ -1642,6 +1642,10 @@
               </select>
             </div>
           </div>
+          <label class="inline-flex items-center gap-2 text-xs text-[var(--ink-secondary)] cursor-pointer select-none pt-0.5">
+            <input id="pdf-html-expand-tabs" type="checkbox" checked class="rounded border-[var(--border-strong)] text-[var(--gold)] focus:ring-[var(--gold)]" />
+            <span>Expand hidden tabs &amp; print all sections (multi-page)</span>
+          </label>
         </div>
 
         <!-- To Word Options -->
@@ -5887,6 +5891,7 @@
           fd.append('orientation', document.getElementById('pdf-html-orientation').value);
           fd.append('page_size', document.getElementById('pdf-html-size').value);
           fd.append('margin', document.getElementById('pdf-html-margin').value);
+          fd.append('expand_tabs', String(document.getElementById('pdf-html-expand-tabs')?.checked ?? true));
         } else if (activePdfTool === 'to-word') {
           fd.append('pages', document.getElementById('pdf-word-pages').value);
         } else if (activePdfTool === 'to-pptx') {

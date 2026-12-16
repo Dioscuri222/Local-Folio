@@ -112,7 +112,7 @@ def _resolve_app_version() -> str:
         txt = ver_file.read_text(encoding="utf-8", errors="ignore").strip().lstrip("v")
         if txt:
             return txt
-    return "1.6.0"
+    return "1.6.1"
 
 
 APP_VERSION = _resolve_app_version()
