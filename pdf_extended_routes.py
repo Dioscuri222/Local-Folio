@@ -1325,6 +1325,72 @@ def build_extended_pdf_router(
         )
 
     # ── 15. HTML / URL to PDF (Edge / Chrome Headless) ────────────────────────
+    def _prepare_html_for_pdf(
+        html_str: str,
+        css_size: str,
+        css_orient: str,
+        css_margin: str,
+        expand_tabs: bool,
+    ) -> str:
+        """Inject @page rules and optional print-all-tabs expansion for headless PDF printing."""
+        print_expand_css = ""
+        if expand_tabs:
+            print_expand_css = (
+                "html, body { height: auto !important; max-height: none !important; overflow: visible !important; } "
+                "[role='tabpanel'], .tab-pane, .tab-panel, .tabpanel, .tab-content, "
+                "[data-tab-content], [data-tab-panel], details > *:not(summary) { "
+                "display: block !important; visibility: visible !important; opacity: 1 !important; "
+                "height: auto !important; max-height: none !important; overflow: visible !important; position: static !important; } "
+            )
+        page_style = (
+            f"<style>@page {{ size: {css_size} {css_orient}; margin: {css_margin}; }} "
+            f"@media print {{ {print_expand_css}}}</style>"
+        )
+        lower_html = html_str.lower()
+        if "</head>" in lower_html:
+            idx_h = lower_html.index("</head>")
+            html_str = html_str[:idx_h] + page_style + html_str[idx_h:]
+        else:
+            html_str = page_style + html_str
+
+        if expand_tabs:
+            expand_script = (
+                "<script>(function(){try{"
+                "document.querySelectorAll('details').forEach(function(d){d.open=true;});"
+                "var skip='SCRIPT,STYLE,LINK,META,TITLE,HEAD,TEMPLATE,SVG,NOSCRIPT,DIALOG';"
+                "var isModal=function(el){return el.matches('.modal,.tooltip,.dropdown-menu,[role=dialog],[aria-modal=true]');};"
+                "var reveal=function(el){"
+                "if(!el||skip.indexOf(el.tagName)!==-1||isModal(el))return;"
+                "el.removeAttribute('hidden');el.setAttribute('aria-hidden','false');"
+                "el.classList.remove('hidden','d-none','is-hidden');"
+                "el.style.setProperty('display','block','important');"
+                "el.style.setProperty('visibility','visible','important');"
+                "el.style.setProperty('opacity','1','important');"
+                "el.style.setProperty('height','auto','important');"
+                "el.style.setProperty('max-height','none','important');"
+                "el.style.setProperty('overflow','visible','important');"
+                "};"
+                "document.querySelectorAll(\"[role='tabpanel'],.tab-pane,.tab-panel,.tabpanel,.tab-content,[data-tab-content],[data-tab-panel]\").forEach(reveal);"
+                "var parents=new Set();"
+                "document.querySelectorAll('section,article,div,main').forEach(function(el){"
+                "if(skip.indexOf(el.tagName)!==-1||isModal(el))return;"
+                "if(getComputedStyle(el).display==='none'&&(el.textContent||'').trim().length>40&&el.parentElement)parents.add(el.parentElement);"
+                "});"
+                "parents.forEach(function(p){"
+                "var kids=Array.prototype.slice.call(p.children);"
+                "var hasVis=kids.some(function(c){return skip.indexOf(c.tagName)===-1&&getComputedStyle(c).display!=='none'&&(c.textContent||'').trim().length>20;});"
+                "if(hasVis)kids.forEach(function(c){if(getComputedStyle(c).display==='none'&&(c.textContent||'').trim().length>40)reveal(c);});"
+                "});"
+                "}catch(_){}})();</script>"
+            )
+            lower_html = html_str.lower()
+            if "</body>" in lower_html:
+                idx_b = lower_html.rindex("</body>")
+                html_str = html_str[:idx_b] + expand_script + html_str[idx_b:]
+            else:
+                html_str = html_str + expand_script
+        return html_str
+
     @router.post("/api/pdf/html-to-pdf")
     async def html_to_pdf(
         file: Optional[UploadFile] = File(None),
@@ -1332,6 +1398,7 @@ def build_extended_pdf_router(
         orientation: str = Form("portrait"),  # "portrait" | "landscape"
         page_size: str = Form("a4"),          # "a4" | "letter"
         margin: str = Form("small"),          # "none" | "small" | "big"
+        expand_tabs: bool = Form(True),
         job_id: Optional[str] = Form(None),
     ):
         raw = await file.read() if file is not None else None
@@ -1351,13 +1418,13 @@ def build_extended_pdf_router(
                     css_size = "letter" if page_size.lower() == "letter" else "A4"
                     css_orient = "landscape" if orientation == "landscape" else "portrait"
                     css_margin = "0mm" if margin == "none" else ("10mm" if margin == "small" else "25mm")
-                    page_style = f"<style>@page {{ size: {css_size} {css_orient}; margin: {css_margin}; }}</style>"
-                    html_str = raw.decode("utf-8", errors="replace")
-                    if "</head>" in html_str.lower():
-                        idx_h = html_str.lower().index("</head>")
-                        html_str = html_str[:idx_h] + page_style + html_str[idx_h:]
-                    else:
-                        html_str = page_style + html_str
+                    html_str = _prepare_html_for_pdf(
+                        raw.decode("utf-8", errors="replace"),
+                        css_size=css_size,
+                        css_orient=css_orient,
+                        css_margin=css_margin,
+                        expand_tabs=expand_tabs,
+                    )
                     in_html = Path(tmp_dir) / "input.html"
                     in_html.write_text(html_str, encoding="utf-8")
                     source_arg = in_html.as_uri()
