@@ -36,3 +36,6 @@ hf-space/
 logs/
 *.log
 problem/
+.GEMINI.md
+.PLAN_OCR_ACCURACY.md
+.PLAN.md

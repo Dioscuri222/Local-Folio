@@ -91,3 +91,5 @@
   - [x] **Dual-Wave Background (`local-folio.html`):** seragamkan dual-wave `0% → 100%` (tanpa angka) ke semua tab (MarkItDown, Image OCR, PDF Tools) dan hapus garis putih horizontal di bawah crest (`box-shadow` seam removed).
 - [x] **v1.5.2 — Centered Desktop Launcher & Quit Dialog:**
   - [x] **Launcher Centering (`desktop_launcher.py`):** pusatkan jendela utama `Local-Folio` (`_center_window`) saat startup & restore dari tray, serta pastikan `update_idletasks()` dipanggil sebelum `messagebox.askyesno(..., parent=root)` agar dialog konfirmasi Close muncul tepat di tengah.
+- [ ] **HTML to PDF — Multi-Tab & Multi-Page Print Fix (`pdf_extended_routes.py` & `local-folio.html`):**
+  - [ ] Tambahkan opsi **"Expand hidden tabs & print all sections"** (atau `@media print` override untuk `.tab-content` / `[role="tabpanel"]` / `overflow: visible`) saat export HTML to PDF agar seluruh tab/konten yang tersembunyi (`display: none` / `100vh` clip) ikut tercetak ke PDF multi-halaman, bukan hanya tab/halaman pertama.
