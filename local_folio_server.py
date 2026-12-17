@@ -112,7 +112,7 @@ def _resolve_app_version() -> str:
         txt = ver_file.read_text(encoding="utf-8", errors="ignore").strip().lstrip("v")
         if txt:
             return txt
-    return "1.6.2"
+    return "1.7.0"
 
 
 APP_VERSION = _resolve_app_version()
@@ -1402,6 +1402,102 @@ def _maybe_screenshot_second_pass(
     return best_res, best_score, best_lines, best_conf
 
 
+_CODE_KEYWORDS_RE = re.compile(
+    r"(?:^|\s)(?:package|import|class|interface|struct|enum|def|fun|suspend|override|"
+    r"function|const|let|var|val|public|private|protected|return|async|await|try|catch)\b"
+)
+_CODE_SYMBOLS_RE = re.compile(r"(?:->|=>|\?:|\?\.|::|==|!=|<=|>=|\(\)|\{|\}|;\s*$)")
+_CJK_PUNCT_TRANS = str.maketrans({
+    "（": "(", "）": ")", "｛": "{", "｝": "}", "［": "[", "］": "]",
+    "？": "?", "：": ":", "；": ";", "，": ",", "．": ".",
+    "“": '"', "”": '"', "‘": "'", "’": "'", "！": "!",
+})
+
+
+def _looks_like_code(lines: List[str]) -> bool:
+    """Detect whether OCR lines represent source code using lightweight keyword/symbol signals."""
+    if len(lines) < 2:
+        return False
+    kw_hits = 0
+    sym_hits = 0
+    dot_call_hits = 0
+    for ln in lines[:60]:
+        if _CODE_KEYWORDS_RE.search(ln):
+            kw_hits += 1
+        if _CODE_SYMBOLS_RE.search(ln):
+            sym_hits += 1
+        if re.search(r"[a-zA-Z_][a-zA-Z0-9_]*\.[a-zA-Z_][a-zA-Z0-9_]*\(", ln):
+            dot_call_hits += 1
+    return (kw_hits + sym_hits + dot_call_hits) >= 3 and (kw_hits >= 1 or dot_call_hits >= 1)
+
+
+def _normalize_code_punctuation(text: str) -> str:
+    """Normalize CJK full-width punctuation and common monospace OCR artifacts in code."""
+    out = text.translate(_CJK_PUNCT_TRANS)
+    # RapidOCR often reads `()` as `O)` / `o)` / trailing `O` on narrow monospace fonts.
+    out = re.sub(r"([a-z][A-Za-z0-9_]*)(?:O\)|o\)|O(?=\s*(?:\?|\.|,|;|$)))", r"\1()", out)
+    # Strip stray isolated single CJK characters on their own line in code screenshots.
+    if re.fullmatch(r"[\u4e00-\u9fff]{1,2}", out.strip()):
+        return ""
+    return out
+
+
+def _format_code_lines(result: List[Tuple]) -> List[str]:
+    """Reconstruct indentation from bounding-box X coordinates and normalize code punctuation."""
+    if not result:
+        return []
+    entries: List[Tuple[float, float, float, float, str]] = []
+    char_widths: List[float] = []
+    heights: List[float] = []
+    for box, text, _ in result:
+        clean = _normalize_code_punctuation((text or "").strip())
+        if not clean:
+            continue
+        xs = [float(pt[0]) for pt in box]
+        ys = [float(pt[1]) for pt in box]
+        x0, x1 = min(xs), max(xs)
+        y0, y1 = min(ys), max(ys)
+        yc = (y0 + y1) * 0.5
+        h = max(1.0, y1 - y0)
+        heights.append(h)
+        if len(clean) >= 4:
+            char_widths.append((x1 - x0) / float(len(clean)))
+        entries.append((yc, x0, x1, h, clean))
+
+    if not entries:
+        return []
+
+    med_h = sorted(heights)[len(heights) // 2]
+    char_w = sorted(char_widths)[len(char_widths) // 2] if char_widths else max(6.0, med_h * 0.55)
+    char_w = max(4.0, char_w)
+    row_tol = max(4.0, med_h * 0.55)
+
+    entries.sort(key=lambda e: (e[0], e[1]))
+    rows: List[List[Tuple[float, float, float, float, str]]] = []
+    for item in entries:
+        if rows and abs(item[0] - rows[-1][0][0]) <= row_tol:
+            rows[-1].append(item)
+        else:
+            rows.append([item])
+
+    base_x = min(min(e[1] for e in row) for row in rows)
+    formatted: List[str] = []
+    for row in rows:
+        row.sort(key=lambda e: e[1])
+        first_x = row[0][1]
+        raw_spaces = max(0.0, (first_x - base_x) / char_w)
+        # Snap indentation to 2-space steps so slight detector jitter stays clean.
+        indent = " " * min(32, int(round(raw_spaces / 2.0)) * 2)
+        parts = [row[0][4]]
+        prev_x1 = row[0][2]
+        for _, x0, x1, _, txt in row[1:]:
+            gap_spaces = max(1, min(8, int(round((x0 - prev_x1) / char_w))))
+            parts.append((" " * gap_spaces) + txt)
+            prev_x1 = x1
+        formatted.append(indent + "".join(parts))
+    return formatted
+
+
 def _run_rapidocr_boxes(
     img: Image.Image,
     rotate_mode: str = "auto",
@@ -1425,6 +1521,8 @@ def _run_rapidocr_boxes(
             res, score, lines, avg_conf = _maybe_screenshot_second_pass(
                 engine, rotated, res, score, lines, avg_conf
             )
+        if ocr_mode == "code" or (ocr_mode == "auto" and _looks_like_code(lines)):
+            lines = _format_code_lines(res)
         return res, lines, deg, avg_conf
 
     with _ocr_infer_lock:
@@ -1461,6 +1559,9 @@ def _run_rapidocr_boxes(
             score, lines, conf = _score_ocr_result(res)
             if score > best_score * 1.08:
                 best_res, best_score, best_lines, best_conf, best_deg = res, score, lines, conf, deg
+
+    if ocr_mode == "code" or (ocr_mode == "auto" and _looks_like_code(best_lines)):
+        best_lines = _format_code_lines(best_res)
 
     return best_res, best_lines, best_deg, best_conf
 
@@ -2075,14 +2176,15 @@ async def convert_url(
 async def ocr_extract(
     file: UploadFile = File(...),
     rotate: str = Form("auto"),
-    ocr_mode: str = Form("document"),
+    ocr_mode: str = Form("auto"),
     smart_fix: bool = Form(False),
     job_id: Optional[str] = Form(None),
 ):
     filename = file.filename or "image.jpg"
     ext = Path(filename).suffix.lower()
     raw_bytes = await file.read()
-    norm_mode = "screenshot" if (ocr_mode or "").strip().lower() == "screenshot" else "document"
+    raw_mode = (ocr_mode or "auto").strip().lower()
+    norm_mode = raw_mode if raw_mode in {"auto", "document", "screenshot", "code"} else "auto"
 
     def _run():
         if not raw_bytes:
