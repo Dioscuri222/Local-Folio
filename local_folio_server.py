@@ -112,7 +112,7 @@ def _resolve_app_version() -> str:
         txt = ver_file.read_text(encoding="utf-8", errors="ignore").strip().lstrip("v")
         if txt:
             return txt
-    return "1.7.0"
+    return "1.7.1"
 
 
 APP_VERSION = _resolve_app_version()
@@ -1762,6 +1762,87 @@ async def ingest_client_log(request: Request):
     else:
         _logger.error("%s", entry[:1000])
     return {"ok": True}
+
+
+@app.post("/api/llm-models")
+async def list_llm_models(request: Request):
+    """Discover available models from local Ollama/LM Studio or an OpenAI-compatible Base URL."""
+    if IS_ONLINE_MODE:
+        raise HTTPException(status_code=403, detail="Disabled in online mode.")
+    try:
+        payload = await request.json()
+        if not isinstance(payload, dict):
+            payload = {}
+    except Exception:
+        payload = {}
+
+    raw_base = str(payload.get("base_url") or "").strip() or "http://127.0.0.1:11434"
+    api_key = str(payload.get("api_key") or "").strip()
+    if not raw_base.startswith(("http://", "https://")):
+        raw_base = f"http://{raw_base}"
+
+    parsed = urlparse(raw_base)
+    host = (parsed.hostname or "").strip().lower()
+    if parsed.scheme not in ("http", "https") or not host:
+        return {"ok": False, "provider": "none", "models": [], "detail": "Invalid Base URL."}
+    if host not in ("127.0.0.1", "localhost", "::1"):
+        try:
+            validate_public_http_url(raw_base)
+        except ValueError as exc:
+            return {"ok": False, "provider": "none", "models": [], "detail": str(exc)}
+
+    root = f"{parsed.scheme}://{parsed.netloc}{parsed.path}".rstrip("/")
+    if root.endswith("/v1"):
+        root = root[:-3]
+
+    def _probe() -> Dict[str, Any]:
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        # 1. Try native Ollama /api/tags first
+        try:
+            req = urllib.request.Request(f"{root}/api/tags", method="GET")
+            with opener.open(req, timeout=2.0) as resp:
+                data = json.loads(resp.read().decode("utf-8", errors="replace"))
+            models = [m.get("name", "") for m in data.get("models", []) if isinstance(m, dict) and m.get("name")]
+            if isinstance(data.get("models"), list):
+                return {
+                    "ok": True,
+                    "provider": "ollama",
+                    "base_url": f"{root}/v1",
+                    "models": models,
+                    "detail": f"Ollama detected ({len(models)} model{'s' if len(models) != 1 else ''} installed)" if models else "Ollama running, but no models installed yet (run: ollama pull qwen2.5vl)",
+                }
+        except Exception:
+            pass
+
+        # 2. Fallback to OpenAI-compatible /v1/models (LM Studio, OpenAI, vLLM)
+        try:
+            headers = {"Accept": "application/json"}
+            if api_key:
+                headers["Authorization"] = f"Bearer {api_key}"
+            req = urllib.request.Request(f"{root}/v1/models", headers=headers, method="GET")
+            with opener.open(req, timeout=2.5) as resp:
+                data = json.loads(resp.read().decode("utf-8", errors="replace"))
+            items = data.get("data", []) if isinstance(data, dict) else []
+            models = [m.get("id", "") for m in items if isinstance(m, dict) and m.get("id")]
+            return {
+                "ok": True,
+                "provider": "openai",
+                "base_url": f"{root}/v1",
+                "models": models[:50],
+                "detail": f"Connected ({len(models)} model{'s' if len(models) != 1 else ''} available)",
+            }
+        except Exception:
+            pass
+
+        is_local = host in ("127.0.0.1", "localhost", "::1")
+        msg = (
+            f"Ollama not detected at {root} — start Ollama locally or enter a custom Base URL + API key."
+            if is_local
+            else f"Could not reach {root}/v1/models — check the URL or API key."
+        )
+        return {"ok": False, "provider": "none", "base_url": f"{root}/v1", "models": [], "detail": msg}
+
+    return await asyncio.to_thread(_probe)
 
 
 @app.get("/api/update-check")
