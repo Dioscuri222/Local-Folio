@@ -54,9 +54,9 @@
   - [x] Deteksi daya Windows (`GetSystemPowerStatus`) + enumerasi DXGI adapter (`dxgi.dll`, 0 dependency) di `local_folio_server.py`
   - [x] Prioritas otomatis: **dGPU** (mis. RTX 2050) saat charger tercolok (AC) → fallback **iGPU** → **CPU**; saat mode baterai / Battery Saver otomatis pakai **iGPU** (atau CPU jika tidak ada iGPU) agar baterai awet
   - [x] Bundling `onnxruntime-directml` (`DirectML.dll`) di `requirements.txt` dan `.github/workflows/windows-release.yml` (terverifikasi live: `dGPU #1: NVIDIA GeForce RTX 2050 | AC` & `iGPU #0: Intel(R) UHD Graphics | Battery/Saver`)
-- [ ] **Auto-Detect Code Mode & Code OCR Pipeline (`local_folio_server.py` & `local-folio.html`):**
-  - [ ] Tambahkan mode **`Auto-Detect` (default)** di Tab Image OCR untuk mendeteksi gambar kode secara otomatis (2-tahap ringan: cek visual screenshot seragam + skor sinyal keyword/simbol kode dari hasil OCR awal).
-  - [ ] Perbaiki pipeline OCR khusus **`Code`**: normalisasi tanda baca CJK *full-width* (`（`→`(`, `？`→`?`, `“`→`"`), preservasi indentasi dari koordinat horizontal `x` bounding box, serta tuning gambar monospace agar spasi kata & kurung `{ }` tidak rusak.
+- [x] **v1.7.0 — Auto-Detect Code Mode & Code OCR Pipeline (`local_folio_server.py` & `local-folio.html`):**
+  - [x] Tambahkan mode **`Auto-Detect` (default)** di Tab Image OCR untuk mendeteksi gambar kode secara otomatis (skor sinyal keyword/simbol kode dari hasil OCR awal).
+  - [x] Perbaiki pipeline OCR khusus **`Code`**: normalisasi tanda baca CJK *full-width* (`（`→`(`, `？`→`?`, `“`→`"`) + koreksi `()` monospace (`toLongO`→`toLong()`), preservasi indentasi dari koordinat horizontal `x` bounding box, dan filter noise CJK tunggal.
 
 ---
 
