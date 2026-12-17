@@ -1039,9 +1039,11 @@
       </div>
       <div class="flex flex-wrap items-center gap-2">
         <label for="ocr-mode-select" class="text-xs text-[var(--ink-muted)]">Mode:</label>
-        <select id="ocr-mode-select" class="min-h-[38px] px-3 text-xs rounded-xl bg-[var(--bg-panel)] border border-[var(--border-strong)] text-[var(--ink-primary)]" title="Choose Screenshot / Dark Mode for small UI/code screenshots">
+        <select id="ocr-mode-select" class="min-h-[38px] px-3 text-xs rounded-xl bg-[var(--bg-panel)] border border-[var(--border-strong)] text-[var(--ink-primary)]" title="Auto-Detect switches to Code mode automatically when source code is detected">
+          <option value="auto" selected>Auto-Detect (Recommended)</option>
           <option value="document">Document / Photo</option>
-          <option value="screenshot">Screenshot / Dark Mode / Code</option>
+          <option value="screenshot">Screenshot / Dark Mode</option>
+          <option value="code">Code (Preserve Indent &amp; ASCII)</option>
         </select>
         <label class="inline-flex items-center gap-1.5 min-h-[38px] px-3 text-xs font-medium rounded-xl bg-[var(--bg-panel)] border border-[var(--border-strong)] text-[var(--ink-secondary)] hover:border-[var(--accent)] cursor-pointer select-none" title="Optionally fix OCR typos and broken punctuation using your local Ollama LLM">
           <input id="ocr-smart-fix-toggle" type="checkbox" class="w-3.5 h-3.5 accent-[var(--accent)] cursor-pointer" />
@@ -3399,7 +3401,7 @@
               const fd = new FormData();
               fd.append('file', item.file);
               fd.append('rotate', ocrRotateSelect.value);
-              fd.append('ocr_mode', ocrModeSelect ? ocrModeSelect.value : 'document');
+              fd.append('ocr_mode', ocrModeSelect ? ocrModeSelect.value : 'auto');
               fd.append('smart_fix', ocrSmartFixToggle && ocrSmartFixToggle.checked ? 'true' : 'false');
               fd.append('job_id', jobId);
               const res = await fetch(`${API_BASE}/api/ocr`, { method: 'POST', body: fd, signal: activeAbortController.signal });
