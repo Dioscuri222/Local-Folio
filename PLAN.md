@@ -57,6 +57,9 @@
 - [x] **v1.7.0 — Auto-Detect Code Mode & Code OCR Pipeline (`local_folio_server.py` & `local-folio.html`):**
   - [x] Tambahkan mode **`Auto-Detect` (default)** di Tab Image OCR untuk mendeteksi gambar kode secara otomatis (skor sinyal keyword/simbol kode dari hasil OCR awal).
   - [x] Perbaiki pipeline OCR khusus **`Code`**: normalisasi tanda baca CJK *full-width* (`（`→`(`, `？`→`?`, `“`→`"`) + koreksi `()` monospace (`toLongO`→`toLong()`), preservasi indentasi dari koordinat horizontal `x` bounding box, dan filter noise CJK tunggal.
+- [x] **v1.7.1 — LLM Model Dropdown, Auto Base URL & Ollama Status (`local_folio_server.py` & `local-folio.html`):**
+  - [x] Endpoint `POST /api/llm-models` (dengan SSRF guard) untuk mendeteksi model terpasang dari Ollama (`/api/tags`) atau LM Studio/OpenAI (`/v1/models`).
+  - [x] Base URL otomatis terisi `http://localhost:11434/v1`, dropdown pilihan model + preset + custom input, serta pesan status (*"Ollama detected (N models)"* / *"Ollama not detected..."*) di bawahnya.
 
 ---
 
