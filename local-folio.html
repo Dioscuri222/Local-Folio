@@ -1996,14 +1996,23 @@
 
           <div class="p-3.5 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-hairline)] space-y-2">
             <div>
-              <span class="font-semibold text-[var(--ink-primary)] block">Vision LLM (Optional)</span>
-              <p class="text-xs text-[var(--ink-muted)] mt-0.5">Describe images/charts via OpenAI, Ollama, or LM Studio</p>
+              <span class="font-semibold text-[var(--ink-primary)] block">Vision LLM &amp; AI Summarizer (Optional)</span>
+              <p class="text-xs text-[var(--ink-muted)] mt-0.5">Auto-detects local Ollama or connects to LM Studio / OpenAI</p>
             </div>
-            <input type="text" id="opt-llm-base-url" placeholder="Base URL (e.g. http://localhost:11434/v1)" class="w-full min-h-[38px] px-3 rounded-xl bg-[var(--bg-panel)] border border-[var(--border-hairline)] text-[var(--ink-primary)] placeholder-[var(--ink-muted)]" />
+            <input type="text" id="opt-llm-base-url" value="http://localhost:11434/v1" placeholder="Base URL (e.g. http://localhost:11434/v1)" class="w-full min-h-[38px] px-3 rounded-xl bg-[var(--bg-panel)] border border-[var(--border-hairline)] text-[var(--ink-primary)] placeholder-[var(--ink-muted)]" />
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-              <input type="text" id="opt-llm-model" placeholder="Model (e.g. gpt-4o-mini)" class="w-full min-h-[38px] px-3 rounded-xl bg-[var(--bg-panel)] border border-[var(--border-hairline)] text-[var(--ink-primary)] placeholder-[var(--ink-muted)]" />
+              <div class="flex items-center gap-1.5">
+                <select id="opt-llm-model-select" class="w-full min-h-[38px] px-3 rounded-xl bg-[var(--bg-panel)] border border-[var(--border-hairline)] text-[var(--ink-primary)]">
+                  <option value="">Select model...</option>
+                </select>
+                <button id="refresh-llm-models-btn" type="button" title="Refresh model list" class="min-h-[38px] min-w-[38px] inline-flex items-center justify-center rounded-xl bg-[var(--bg-panel)] border border-[var(--border-hairline)] text-[var(--ink-secondary)] hover:border-[var(--accent)] hover:text-[var(--ink-primary)]">
+                  <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
+                </button>
+              </div>
               <input type="password" id="opt-llm-api-key" placeholder="API Key (optional)" class="w-full min-h-[38px] px-3 rounded-xl bg-[var(--bg-panel)] border border-[var(--border-hairline)] text-[var(--ink-primary)] placeholder-[var(--ink-muted)]" />
             </div>
+            <input type="text" id="opt-llm-model" placeholder="Custom model name (e.g. qwen2.5vl:7b)" class="hidden w-full min-h-[38px] px-3 rounded-xl bg-[var(--bg-panel)] border border-[var(--border-hairline)] text-[var(--ink-primary)] placeholder-[var(--ink-muted)]" />
+            <p id="llm-status-msg" class="text-[11px] text-[var(--ink-muted)] leading-snug"></p>
           </div>
         </div>
       </div>
@@ -6975,7 +6984,109 @@
         try { localStorage.removeItem(RECENT_PDF_STORAGE_KEY); } catch (_) {}
         renderRecentPdfTools();
       });
-      document.getElementById('open-settings-btn').addEventListener('click', () => settingsModal.classList.remove('hidden'));
+      const llmBaseInput = document.getElementById('opt-llm-base-url');
+      const llmModelSelect = document.getElementById('opt-llm-model-select');
+      const llmModelInput = document.getElementById('opt-llm-model');
+      const llmKeyInput = document.getElementById('opt-llm-api-key');
+      const llmStatusEl = document.getElementById('llm-status-msg');
+      const DEFAULT_OLLAMA_BASE = 'http://localhost:11434/v1';
+      const LLM_PRESETS = ['gpt-4o-mini', 'gpt-4o', 'qwen2.5vl:7b', 'llama3.2-vision', 'llava'];
+
+      const renderLlmModelDropdown = (liveModels = []) => {
+        if (!llmModelSelect || !llmModelInput) return;
+        const currentVal = (llmModelInput.value || settings.llmModel || '').trim();
+        llmModelSelect.innerHTML = '';
+        const addOpt = (val, label) => {
+          const o = document.createElement('option');
+          o.value = val;
+          o.textContent = label;
+          return o;
+        };
+        llmModelSelect.appendChild(addOpt('', 'Select model (optional)...'));
+        if (liveModels.length) {
+          const gLive = document.createElement('optgroup');
+          gLive.label = 'Installed / Available Models';
+          liveModels.forEach(m => gLive.appendChild(addOpt(m, m)));
+          llmModelSelect.appendChild(gLive);
+        }
+        const gPreset = document.createElement('optgroup');
+        gPreset.label = 'Popular Presets';
+        LLM_PRESETS.filter(p => !liveModels.includes(p)).forEach(p => gPreset.appendChild(addOpt(p, p)));
+        llmModelSelect.appendChild(gPreset);
+        llmModelSelect.appendChild(addOpt('__custom__', 'Custom model name...'));
+
+        if (!currentVal) {
+          llmModelSelect.value = liveModels[0] || '';
+          llmModelInput.value = liveModels[0] || '';
+          llmModelInput.classList.add('hidden');
+        } else if ([...liveModels, ...LLM_PRESETS].includes(currentVal)) {
+          llmModelSelect.value = currentVal;
+          llmModelInput.value = currentVal;
+          llmModelInput.classList.add('hidden');
+        } else {
+          llmModelSelect.value = '__custom__';
+          llmModelInput.value = currentVal;
+          llmModelInput.classList.remove('hidden');
+        }
+      };
+
+      const probeLlmModels = async () => {
+        if (!llmBaseInput || !llmStatusEl) return;
+        if (!llmBaseInput.value.trim()) llmBaseInput.value = DEFAULT_OLLAMA_BASE;
+        if (!backendAvailable) {
+          renderLlmModelDropdown([]);
+          llmStatusEl.textContent = 'Local LLM auto-detection is available in the offline desktop app.';
+          llmStatusEl.className = 'text-[11px] text-[var(--ink-muted)] leading-snug';
+          return;
+        }
+        llmStatusEl.textContent = 'Checking local Ollama / LLM endpoint...';
+        llmStatusEl.className = 'text-[11px] text-[var(--ink-muted)] leading-snug';
+        try {
+          const res = await fetch(`${API_BASE}/api/llm-models`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              base_url: llmBaseInput.value.trim(),
+              api_key: llmKeyInput ? llmKeyInput.value.trim() : '',
+            }),
+          });
+          const data = await res.json();
+          const models = Array.isArray(data.models) ? data.models : [];
+          renderLlmModelDropdown(models);
+          if (data.ok && data.base_url && !settings.llmBaseUrl) {
+            llmBaseInput.value = data.base_url;
+          }
+          llmStatusEl.textContent = data.detail || (data.ok ? 'Connected' : 'Ollama not detected.');
+          llmStatusEl.className = data.ok
+            ? 'text-[11px] text-[var(--accent)] leading-snug font-medium'
+            : 'text-[11px] text-[var(--ink-muted)] leading-snug';
+        } catch (_) {
+          renderLlmModelDropdown([]);
+          llmStatusEl.textContent = 'Ollama not detected at ' + llmBaseInput.value.trim() + '.';
+          llmStatusEl.className = 'text-[11px] text-[var(--ink-muted)] leading-snug';
+        }
+      };
+
+      llmModelSelect?.addEventListener('change', () => {
+        if (!llmModelInput) return;
+        if (llmModelSelect.value === '__custom__') {
+          llmModelInput.classList.remove('hidden');
+          llmModelInput.focus();
+        } else {
+          llmModelInput.value = llmModelSelect.value;
+          llmModelInput.classList.add('hidden');
+        }
+      });
+      document.getElementById('refresh-llm-models-btn')?.addEventListener('click', probeLlmModels);
+      llmBaseInput?.addEventListener('blur', probeLlmModels);
+
+      document.getElementById('open-settings-btn').addEventListener('click', () => {
+        if (llmBaseInput && !llmBaseInput.value.trim()) {
+          llmBaseInput.value = settings.llmBaseUrl || DEFAULT_OLLAMA_BASE;
+        }
+        settingsModal.classList.remove('hidden');
+        probeLlmModels();
+      });
       document.getElementById('close-settings-btn').addEventListener('click', closeModal);
       document.getElementById('cancel-settings-btn').addEventListener('click', closeModal);
       settingsModal.addEventListener('click', e => { if (e.target === settingsModal) closeModal(); });
