@@ -2,7 +2,7 @@
 ; Built by build_exe.py (--mode installer | all)
 
 #ifndef AppVersion
-  #define AppVersion "1.7.1"
+  #define AppVersion "1.8.0"
 #endif
 
 [Setup]
