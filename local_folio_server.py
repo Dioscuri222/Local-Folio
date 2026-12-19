@@ -112,7 +112,7 @@ def _resolve_app_version() -> str:
         txt = ver_file.read_text(encoding="utf-8", errors="ignore").strip().lstrip("v")
         if txt:
             return txt
-    return "1.7.1"
+    return "1.8.0"
 
 
 APP_VERSION = _resolve_app_version()
@@ -2083,8 +2083,14 @@ def _ocr_embedded_office_images(
     ext: str,
     max_images: int = 15,
 ) -> str:
-    """Run RapidOCR on embedded raster images inside DOCX/PPTX archives."""
-    media_prefix = "word/media/" if ext == ".docx" else "ppt/media/"
+    """Run RapidOCR on embedded raster images inside DOCX/PPTX/XLSX archives."""
+    media_prefix = {
+        ".docx": "word/media/",
+        ".pptx": "ppt/media/",
+        ".xlsx": "xl/media/",
+    }.get(ext, "")
+    if not media_prefix:
+        return ""
     sections: List[str] = []
     try:
         with zipfile.ZipFile(tmp_path, "r") as zf:
@@ -2173,8 +2179,8 @@ async def convert_file(
                     if is_empty_pdf:
                         text = f"> [RapidOCR fallback failed: {ocr_exc}]"
 
-            # Embedded image OCR for DOCX / PPTX when Force OCR is enabled or text is sparse
-            if ext in {".docx", ".pptx"} and enable_ocr and (force_ocr or len(text) < 80):
+            # Embedded image OCR for DOCX / PPTX / XLSX when Force OCR is enabled or text is sparse
+            if ext in {".docx", ".pptx", ".xlsx"} and enable_ocr and (force_ocr or len(text) < 80):
                 img_ocr_md = _ocr_embedded_office_images(tmp_path, ext)
                 if img_ocr_md:
                     text = f"{text}\n\n{img_ocr_md}".strip() if text else img_ocr_md
@@ -2183,11 +2189,24 @@ async def convert_file(
             markdown = (
                 build_frontmatter(filename, size, content_type, method) if enable_frontmatter else ""
             ) + text
+            words = len(re.findall(r"\S+", text))
+            ocr_pages_count = 0
+            m_ocr = re.search(r"\((\d+)/\d+\s+pages?\)", method)
+            if m_ocr:
+                ocr_pages_count = int(m_ocr.group(1))
+            elif "RapidOCR (PDF Scan)" in method or "RapidOCR (Force OCR)" in method:
+                ocr_pages_count = max(1, text.count("## Page "))
+            elif "RapidOCR Images" in method:
+                ocr_pages_count = text.count("### Image: ")
             _job_finish(job_id, "done", f"Converted {filename}")
             return {
                 "filename": filename,
                 "markdown": markdown,
                 "raw_text_length": len(text),
+                "word_count": words,
+                "char_count": len(text),
+                "estimated_tokens": max(1, round(len(text) / 4)) if text else 0,
+                "ocr_pages": ocr_pages_count,
                 "is_empty_pdf": is_empty_pdf,
                 "method": method,
             }
@@ -3011,6 +3030,242 @@ async def pdf_ocr_download(
         raise HTTPException(status_code=500, detail=str(exc))
     finally:
         _trim_memory("post-job")
+
+
+_MD_MAX_BYTES = 5 * 1024 * 1024
+_MD_INLINE_RE = re.compile(r"(\*\*[^*]+\*\*|__[^_]+__|`[^`]+`|\*[^*\n]+\*|_[^_\n]+_)")
+
+
+def _add_md_inline_runs(paragraph, text: str) -> None:
+    """Append runs preserving bold, italic, and inline code spans."""
+    from docx.shared import Pt, RGBColor
+
+    pos = 0
+    for m in _MD_INLINE_RE.finditer(text):
+        if m.start() > pos:
+            paragraph.add_run(text[pos : m.start()])
+        tok = m.group(0)
+        if (tok.startswith("**") and tok.endswith("**")) or (tok.startswith("__") and tok.endswith("__")):
+            r = paragraph.add_run(tok[2:-2])
+            r.bold = True
+        elif tok.startswith("`") and tok.endswith("`"):
+            r = paragraph.add_run(tok[1:-1])
+            r.font.name = "Consolas"
+            r.font.size = Pt(9.5)
+            r.font.color.rgb = RGBColor(0x6B, 0x3D, 0x1E)
+        elif (tok.startswith("*") and tok.endswith("*")) or (tok.startswith("_") and tok.endswith("_")):
+            r = paragraph.add_run(tok[1:-1])
+            r.italic = True
+        pos = m.end()
+    if pos < len(text):
+        paragraph.add_run(text[pos:])
+
+
+def _split_md_table_row(line: str) -> List[str]:
+    s = line.strip()
+    if s.startswith("|"):
+        s = s[1:]
+    if s.endswith("|"):
+        s = s[:-1]
+    return [c.strip() for c in s.split("|")]
+
+
+def _markdown_to_docx_bytes(md_text: str, title: str = "document") -> bytes:
+    """Convert Markdown text into an editable .docx byte stream."""
+    from docx import Document
+    from docx.oxml import OxmlElement
+    from docx.oxml.ns import qn
+    from docx.shared import Inches, Pt, RGBColor
+
+    doc = Document()
+    doc.core_properties.title = title[:120]
+
+    # Set clean readable base font
+    normal_style = doc.styles["Normal"]
+    normal_style.font.name = "Calibri"
+    normal_style.font.size = Pt(11)
+
+    lines = md_text.replace("\r\n", "\n").replace("\r", "\n").split("\n")
+    i = 0
+    in_code = False
+    code_buf: List[str] = []
+
+    def _flush_code():
+        if not code_buf:
+            return
+        p = doc.add_paragraph()
+        p.paragraph_format.left_indent = Inches(0.2)
+        p.paragraph_format.space_before = Pt(4)
+        p.paragraph_format.space_after = Pt(6)
+        pPr = p._p.get_or_add_pPr()
+        shd = OxmlElement("w:shd")
+        shd.set(qn("w:val"), "clear")
+        shd.set(qn("w:color"), "auto")
+        shd.set(qn("w:fill"), "F4EFE9")
+        pPr.append(shd)
+        r = p.add_run("\n".join(code_buf))
+        r.font.name = "Consolas"
+        r.font.size = Pt(9.5)
+        code_buf.clear()
+
+    # Strip leading YAML frontmatter block if present
+    if lines and lines[0].strip() == "---":
+        end_idx = next((idx for idx in range(1, min(len(lines), 40)) if lines[idx].strip() == "---"), None)
+        if end_idx is not None:
+            i = end_idx + 1
+
+    while i < len(lines):
+        raw = lines[i]
+        stripped = raw.strip()
+
+        if stripped.startswith("```"):
+            if in_code:
+                _flush_code()
+                in_code = False
+            else:
+                in_code = True
+            i += 1
+            continue
+
+        if in_code:
+            code_buf.append(raw)
+            i += 1
+            continue
+
+        if not stripped:
+            i += 1
+            continue
+
+        # GFM table detection
+        if "|" in raw and i + 1 < len(lines) and re.match(r"^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)+\|?\s*$", lines[i + 1]):
+            headers = _split_md_table_row(raw)
+            i += 2
+            rows: List[List[str]] = []
+            while i < len(lines) and lines[i].strip() and "|" in lines[i]:
+                rows.append(_split_md_table_row(lines[i]))
+                i += 1
+            col_count = max(len(headers), max((len(r) for r in rows), default=0))
+            if col_count > 0:
+                table = doc.add_table(rows=1 + len(rows), cols=col_count)
+                table.style = "Table Grid"
+                for c_idx in range(col_count):
+                    cell = table.rows[0].cells[c_idx]
+                    txt = headers[c_idx] if c_idx < len(headers) else ""
+                    p = cell.paragraphs[0]
+                    r = p.add_run(re.sub(r"\*\*|__|`|(?<!\\)\*", "", txt))
+                    r.bold = True
+                    tcPr = cell._tc.get_or_add_tcPr()
+                    shd = OxmlElement("w:shd")
+                    shd.set(qn("w:val"), "clear")
+                    shd.set(qn("w:color"), "auto")
+                    shd.set(qn("w:fill"), "EFE6DA")
+                    tcPr.append(shd)
+                for r_idx, row_vals in enumerate(rows):
+                    for c_idx in range(col_count):
+                        txt = row_vals[c_idx] if c_idx < len(row_vals) else ""
+                        _add_md_inline_runs(table.rows[r_idx + 1].cells[c_idx].paragraphs[0], txt)
+                doc.add_paragraph()
+            continue
+
+        # Horizontal rule
+        if re.match(r"^(\-{3,}|\*{3,}|_{3,})$", stripped):
+            p = doc.add_paragraph()
+            pPr = p._p.get_or_add_pPr()
+            pBdr = OxmlElement("w:pBdr")
+            bottom = OxmlElement("w:bottom")
+            bottom.set(qn("w:val"), "single")
+            bottom.set(qn("w:sz"), "6")
+            bottom.set(qn("w:space"), "1")
+            bottom.set(qn("w:color"), "CCCCCC")
+            pBdr.append(bottom)
+            pPr.append(pBdr)
+            i += 1
+            continue
+
+        # Headings
+        hm = re.match(r"^(#{1,6})\s+(.*)$", stripped)
+        if hm:
+            lvl = min(len(hm.group(1)), 4)
+            doc.add_heading(re.sub(r"\*\*|__|`|(?<!\\)\*", "", hm.group(2).strip()), level=lvl)
+            i += 1
+            continue
+
+        # Blockquote
+        if stripped.startswith(">"):
+            p = doc.add_paragraph()
+            p.paragraph_format.left_indent = Inches(0.35)
+            _add_md_inline_runs(p, stripped.lstrip(">").strip())
+            for r in p.runs:
+                r.italic = True
+                r.font.color.rgb = RGBColor(0x55, 0x45, 0x3A)
+            i += 1
+            continue
+
+        # Unordered list
+        bm = re.match(r"^[-*+]\s+(.*)$", stripped)
+        if bm:
+            p = doc.add_paragraph(style="List Bullet")
+            _add_md_inline_runs(p, bm.group(1))
+            i += 1
+            continue
+
+        # Ordered list
+        om = re.match(r"^\d+[.)]\s+(.*)$", stripped)
+        if om:
+            p = doc.add_paragraph(style="List Number")
+            _add_md_inline_runs(p, om.group(1))
+            i += 1
+            continue
+
+        # Normal paragraph
+        p = doc.add_paragraph()
+        _add_md_inline_runs(p, stripped)
+        i += 1
+
+    if in_code:
+        _flush_code()
+
+    buf = io.BytesIO()
+    doc.save(buf)
+    return buf.getvalue()
+
+
+@app.post("/api/markdown/to-word")
+async def markdown_to_word(
+    file: Optional[UploadFile] = File(None),
+    markdown: Optional[str] = Form(None),
+    title: Optional[str] = Form(None),
+):
+    raw_text = ""
+    stem = "markdown_document"
+    if file is not None and file.filename:
+        data = await file.read(_MD_MAX_BYTES + 1)
+        if len(data) > _MD_MAX_BYTES:
+            raise HTTPException(status_code=413, detail="Markdown file exceeds 5 MB limit.")
+        raw_text = data.decode("utf-8", errors="replace")
+        stem = Path(file.filename).stem or stem
+    elif markdown is not None:
+        encoded = markdown.encode("utf-8", errors="replace")
+        if len(encoded) > _MD_MAX_BYTES:
+            raise HTTPException(status_code=413, detail="Markdown text exceeds 5 MB limit.")
+        raw_text = markdown
+
+    if title and title.strip():
+        stem = re.sub(r"[^A-Za-z0-9._-]+", "_", title.strip()).strip("._-") or stem
+
+    if not raw_text.strip():
+        raise HTTPException(status_code=400, detail="Please upload a Markdown file or paste Markdown text.")
+
+    try:
+        docx_bytes = await asyncio.to_thread(_markdown_to_docx_bytes, raw_text, stem)
+        safe_stem = re.sub(r"[^A-Za-z0-9._-]+", "_", stem).strip("._-") or "markdown_document"
+        return StreamingResponse(
+            io.BytesIO(docx_bytes),
+            media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            headers={"Content-Disposition": f'attachment; filename="{safe_stem}.docx"'},
+        )
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Markdown to Word failed: {exc}")
 
 
 # Register all extended PDF & Office tools (Watermark, Page Numbers, Crop, Redact, Repair,
