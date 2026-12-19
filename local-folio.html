@@ -1001,6 +1001,8 @@
 
           <div class="flex items-center gap-1.5">
             <button id="toggle-wrap-btn" type="button" class="inline-flex items-center justify-center min-h-[36px] min-w-[36px] rounded-xl text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] bg-[var(--bg-panel)] border border-[var(--border-hairline)]" title="Toggle line wrap"><i data-lucide="wrap-text" class="w-4 h-4"></i></button>
+            <button id="clean-md-btn" type="button" class="inline-flex items-center justify-center min-h-[36px] min-w-[36px] rounded-xl text-[var(--ink-secondary)] hover:text-[var(--accent)] bg-[var(--bg-panel)] border border-[var(--border-hairline)]" title="Clean up extra blank lines &amp; page numbers"><i data-lucide="sparkles" class="w-4 h-4"></i></button>
+            <button id="send-md-to-export-btn" type="button" class="inline-flex items-center justify-center gap-1.5 min-h-[36px] px-2.5 text-xs font-medium rounded-xl text-[var(--ink-primary)] bg-[var(--bg-panel)] border border-[var(--border-hairline)] hover:border-[var(--accent)] hover:text-[var(--accent)]" title="Preview &amp; Export to PDF, Word (.docx), or HTML"><i data-lucide="file-output" class="w-4 h-4"></i><span class="hidden lg:inline">Export</span></button>
             <button id="copy-md-btn" type="button" class="inline-flex items-center justify-center gap-1.5 min-h-[36px] px-3 text-xs font-medium rounded-xl text-[var(--ink-primary)] bg-[var(--bg-panel)] border border-[var(--border-hairline)]"><i data-lucide="copy" class="w-4 h-4"></i><span class="hidden sm:inline">Copy</span></button>
             <button id="download-single-btn" type="button" class="inline-flex items-center justify-center gap-1.5 min-h-[36px] px-3.5 text-xs font-semibold rounded-xl bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg)]"><i data-lucide="download" class="w-4 h-4"></i><span class="hidden sm:inline">.md</span></button>
           </div>
@@ -1648,6 +1650,57 @@
             <input id="pdf-html-expand-tabs" type="checkbox" checked class="rounded border-[var(--border-strong)] text-[var(--gold)] focus:ring-[var(--gold)]" />
             <span>Expand hidden tabs &amp; print all sections (multi-page)</span>
           </label>
+        </div>
+
+        <!-- Markdown to PDF / Word / HTML Options + Live Preview -->
+        <div id="pdf-options-md-to-doc" class="hidden space-y-3.5">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 items-end">
+            <div>
+              <span class="block text-xs font-medium text-[var(--ink-secondary)] mb-1.5">Output format</span>
+              <div class="grid grid-cols-3 gap-2" data-opt-group="md-out-fmt" role="radiogroup" aria-label="Markdown output format">
+                <button type="button" data-opt-val="pdf" aria-pressed="true" class="opt-tile text-center">
+                  <i data-lucide="file-text" class="w-4 h-4"></i>
+                  <span class="text-[11px] font-semibold leading-tight">PDF</span>
+                </button>
+                <button type="button" data-opt-val="docx" aria-pressed="false" class="opt-tile text-center">
+                  <i data-lucide="file-type" class="w-4 h-4"></i>
+                  <span class="text-[11px] font-semibold leading-tight">Word</span>
+                </button>
+                <button type="button" data-opt-val="html" aria-pressed="false" class="opt-tile text-center">
+                  <i data-lucide="code-2" class="w-4 h-4"></i>
+                  <span class="text-[11px] font-semibold leading-tight">HTML</span>
+                </button>
+              </div>
+            </div>
+            <div>
+              <label for="pdf-md-page-size" class="block text-xs font-medium text-[var(--ink-secondary)] mb-1">PDF Page Size</label>
+              <select id="pdf-md-page-size" class="w-full min-h-[38px] px-3 text-xs rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-hairline)] text-[var(--ink-primary)]">
+                <option value="a4" selected>A4 (210×297 mm)</option>
+                <option value="letter">US Letter (215×279.4 mm)</option>
+              </select>
+            </div>
+          </div>
+
+          <div>
+            <div class="flex items-center justify-between gap-2 mb-1">
+              <label for="pdf-md-input" class="text-xs font-medium text-[var(--ink-secondary)]">Markdown input (paste here or drop a .md file above)</label>
+              <span id="pdf-md-stats" class="text-[11px] font-mono text-[var(--ink-muted)]">0 words · ~0 tokens</span>
+            </div>
+            <textarea id="pdf-md-input" rows="6" placeholder="# Document Title&#10;&#10;Paste your **Markdown** here (tables, code blocks, lists)..." class="w-full p-3 text-xs font-mono rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-hairline)] text-[var(--ink-primary)] resize-y leading-relaxed" spellcheck="false"></textarea>
+          </div>
+
+          <div class="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-panel)] overflow-hidden">
+            <div class="px-3.5 py-2 border-b border-[var(--border-hairline)] bg-[var(--bg-elevated)]/60 flex items-center justify-between gap-2">
+              <span class="text-xs font-semibold text-[var(--ink-primary)]">Live Rendered Preview</span>
+              <button id="pdf-md-copy-rich-btn" type="button" class="inline-flex items-center gap-1 min-h-[28px] px-2.5 text-[11px] font-medium rounded-lg bg-[var(--bg-panel)] border border-[var(--border-hairline)] text-[var(--ink-secondary)] hover:text-[var(--accent)] hover:border-[var(--accent)]">
+                <i data-lucide="clipboard-copy" class="w-3.5 h-3.5"></i>
+                <span>Copy Rich Text</span>
+              </button>
+            </div>
+            <div id="pdf-md-live-preview" class="p-4 max-h-[300px] overflow-y-auto prose-custom text-sm">
+              <p class="text-xs text-[var(--ink-muted)] italic">Type or upload Markdown to see a live preview before downloading.</p>
+            </div>
+          </div>
         </div>
 
         <!-- To Word Options -->
@@ -3213,7 +3266,10 @@
       const text = item.status === 'done' ? item.markdown : item.status === 'error' ? `Error: ${item.errorMsg}` : 'Processing...';
       markdownTextarea.value = text;
       inspectorPreviewView.innerHTML = item.status === 'done' ? renderSafeMarkdown(text) : `<p class="text-xs text-[var(--ink-muted)]">${escapeHtml(text)}</p>`;
-      inspectorCharCount.textContent = `${text.length.toLocaleString()} chars / ${(text.trim() ? text.trim().split(/\s+/).length : 0).toLocaleString()} words / ${text.split('\n').length} lines`;
+      const wordCnt = text.trim() ? text.trim().split(/\s+/).length : 0;
+      const readMin = wordCnt ? Math.max(1, Math.round(wordCnt / 200)) : 0;
+      const estTokens = text.length ? Math.max(1, Math.round(text.length / 4)) : 0;
+      inspectorCharCount.textContent = `${wordCnt.toLocaleString()} words · ~${readMin} min · ~${estTokens.toLocaleString()} tokens · ${text.split('\n').length} lines`;
       inspectorStatusText.textContent = item.status === 'done' ? 'Ready' : item.status;
       inspectorViews.classList.toggle('md:grid-cols-2', activeTab === 'split');
       inspectorRawView.classList.toggle('hidden', activeTab === 'preview');
@@ -3827,6 +3883,7 @@
       'excel-to-pdf': { title: 'Excel to PDF', desc: 'Convert .xls and .xlsx workbooks to clean PDF documents locally.', accept: '.xls,.xlsx', multiple: false, btn: 'Convert Excel to PDF', cat: 'convert', icon: 'sheet', tone: 'accent', kw: 'xlsx spreadsheet' },
       'from-images': { title: 'Images to PDF', desc: 'Convert JPG, PNG, WebP, or iPhone HEIC photos (files or folders) into share-ready PDFs.', accept: '.jpg,.jpeg,.png,.webp,.bmp,.heic,.heif', multiple: true, btn: 'Create PDF', cat: 'convert', icon: 'file-plus-2', tone: 'gold', kw: 'gambar foto image jpg png heic heif iphone folder' },
       'html-to-pdf': { title: 'HTML to PDF', desc: 'Render an .html file or web URL into PDF using local headless Edge/Chrome.', accept: '.html,.htm', multiple: false, btn: 'Render HTML to PDF', cat: 'convert', icon: 'globe', tone: 'accent', kw: 'web url halaman', optionalFile: true },
+      'md-to-doc': { title: 'Markdown to PDF / Word / HTML', desc: 'Preview and export Markdown (.md) into share-ready PDF, editable Word (.docx), or standalone HTML.', accept: '.md,.markdown,.txt', multiple: false, btn: 'Export Markdown', cat: 'convert', icon: 'file-output', tone: 'gold', kw: 'markdown md pdf word docx html preview export', optionalFile: true },
 
       // Edit & Review
       watermark: { title: 'Watermark PDF', desc: 'Stamp custom text watermarks with adjustable opacity, rotation, size, and position.', accept: '.pdf', multiple: false, btn: 'Apply Watermark', cat: 'edit', icon: 'stamp', tone: 'accent', kw: 'tanda air confidential draft' },
@@ -4542,14 +4599,46 @@
 
     async function renderPdfLivePreview() {
       updatePdfWorkspaceLayout();
-      if (!pdfSelectedFiles.length) return;
-
       const seq = ++pdfPreviewRenderSeq;
       const grid = document.getElementById('pdf-preview-grid');
       const metaEl = document.getElementById('pdf-preview-meta');
       const hintEl = document.getElementById('pdf-preview-hint');
       hintEl.classList.add('hidden');
       hintEl.textContent = '';
+
+      // 0. MARKDOWN TO PDF / WORD / HTML — Real rendered document sheet preview (works with file or pasted text)
+      if (activePdfTool === 'md-to-doc') {
+        const mdInp = document.getElementById('pdf-md-input');
+        const mdTxt = mdInp ? mdInp.value : '';
+        const fmt = getOptTileValue('md-out-fmt', 'pdf');
+        const pageSize = document.getElementById('pdf-md-page-size')?.value || 'a4';
+        const ratio = pageSize === 'letter' ? '215.9 / 279.4' : '210 / 297';
+        const stem = (pdfSelectedFiles[0] && pdfSelectedFiles[0].name) ? pdfSelectedFiles[0].name.replace(/\.[^.]+$/, '') : 'Document';
+        const words = mdTxt.trim() ? mdTxt.trim().split(/\s+/).length : 0;
+        const fmtLabel = fmt === 'docx' ? 'Word (.docx)' : fmt === 'html' ? 'HTML (.html)' : `PDF • ${pageSize.toUpperCase()}`;
+        metaEl.textContent = `${fmtLabel} • ${words.toLocaleString()} words`;
+        grid.className = 'grid grid-cols-1 gap-3';
+        if (!mdTxt.trim()) {
+          grid.innerHTML = `
+            <div class="rounded-2xl bg-[var(--bg-elevated)] border border-[var(--border-hairline)] p-8 text-center space-y-2">
+              <p class="text-sm font-semibold text-[var(--ink-primary)]">Waiting for Markdown content</p>
+              <p class="text-xs text-[var(--ink-muted)]">Upload a .md / .txt file or paste Markdown below to see the real output preview.</p>
+            </div>`;
+          return;
+        }
+        const previewHtml = buildStandaloneMarkdownHtml(mdTxt, stem);
+        const frameMax = fmt === 'html' ? 'max-w-[820px]' : 'max-w-[640px]';
+        const frameStyle = fmt === 'html' ? 'height: 520px;' : `aspect-ratio: ${ratio}; max-height: 620px;`;
+        grid.innerHTML = `
+          <div class="rounded-2xl bg-[var(--bg-canvas)] border border-[var(--border-hairline)] p-4 flex justify-center">
+            <div class="bg-white shadow-md border border-black/10 overflow-hidden w-full ${frameMax} ${fmt === 'html' ? 'rounded-xl' : ''}" style="${frameStyle}">
+              <iframe sandbox="" class="w-full h-full border-0" srcdoc="${escapeHtml(previewHtml)}"></iframe>
+            </div>
+          </div>`;
+        return;
+      }
+
+      if (!pdfSelectedFiles.length) return;
 
       // 1. IMAGE TO PDF — Exact real-time paper sheet preview (Orientation, Page Size, Margin, Folder Groups)
       if (activePdfTool === 'from-images') {
@@ -5295,7 +5384,7 @@
       const optionIds = [
         'merge', 'compress', 'from-images', 'split', 'remove-pages', 'rotate',
         'to-images', 'ocr-pdf', 'organize', 'crop', 'watermark', 'page-numbers',
-        'sign', 'redact', 'html-to-pdf', 'to-word', 'to-pptx', 'to-excel',
+        'sign', 'redact', 'html-to-pdf', 'md-to-doc', 'to-word', 'to-pptx', 'to-excel',
         'to-markdown', 'pdf-to-pdfa', 'repair', 'compare', 'ai-summarize', 'workflow'
       ];
       optionIds.forEach(opt => {
@@ -5368,6 +5457,7 @@
           : ['ppt', 'pptx'].includes(ext) ? 'pptx-to-pdf'
           : ['xls', 'xlsx'].includes(ext) ? 'excel-to-pdf'
           : ['html', 'htm'].includes(ext) ? 'html-to-pdf'
+          : ['md', 'markdown'].includes(ext) ? 'md-to-doc'
           : ext === 'pdf' ? (rawFiles.length > 1 ? 'merge' : 'compress')
           : null;
         if (!autoTool) {
@@ -5418,6 +5508,15 @@
       );
       if (activePdfTool === 'organize' && pdfSelectedFiles[0]) {
         loadOrganizeThumbnails(pdfSelectedFiles[0]);
+      }
+      if (activePdfTool === 'md-to-doc' && pdfSelectedFiles[0]) {
+        pdfSelectedFiles[0].text().then(txt => {
+          const inp = document.getElementById('pdf-md-input');
+          if (inp) {
+            inp.value = txt;
+            updateMdToolPreview();
+          }
+        }).catch(() => {});
       }
     }
 
@@ -5713,8 +5812,195 @@
       return null;
     }
 
+    function buildStandaloneMarkdownHtml(mdText, title = 'Document') {
+      const rendered = typeof marked !== 'undefined' ? marked.parse(mdText || '') : `<pre>${escapeHtml(mdText || '')}</pre>`;
+      const cleanBody = typeof DOMPurify !== 'undefined' ? DOMPurify.sanitize(rendered) : rendered;
+      const safeTitle = escapeHtml(String(title || 'Document').replace(/\.[^.]+$/, ''));
+      return `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>${safeTitle}</title>
+<style>
+  :root { color-scheme: light; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    line-height: 1.65;
+    color: #1f1a17;
+    background: #ffffff;
+    max-width: 820px;
+    margin: 0 auto;
+    padding: 36px 28px;
+  }
+  h1, h2, h3, h4 { color: #2a1c14; line-height: 1.25; margin-top: 1.5em; margin-bottom: 0.5em; }
+  h1 { font-size: 2rem; border-bottom: 2px solid #e2d5c3; padding-bottom: 0.25em; }
+  h2 { font-size: 1.45rem; border-bottom: 1px solid #efe6da; padding-bottom: 0.2em; }
+  h3 { font-size: 1.15rem; }
+  p, ul, ol, blockquote, table, pre { margin: 0.85em 0; }
+  a { color: #8f4f24; text-decoration: underline; }
+  blockquote { border-left: 4px solid #c99a62; margin-left: 0; padding: 0.4em 1em; background: #faf7f2; color: #543f31; }
+  code { font-family: "IBM Plex Mono", Consolas, monospace; font-size: 0.9em; background: #f4efe9; padding: 0.12em 0.35em; border-radius: 4px; }
+  pre { background: #f4efe9; border: 1px solid #e2d5c3; border-radius: 8px; padding: 14px 16px; overflow-x: auto; page-break-inside: avoid; }
+  pre code { background: none; padding: 0; }
+  table { border-collapse: collapse; width: 100%; font-size: 0.92rem; page-break-inside: avoid; }
+  th, td { border: 1px solid #d6c8b7; padding: 8px 10px; text-align: left; }
+  th { background: #efe6da; color: #2a1c14; font-weight: 600; }
+  img { max-width: 100%; height: auto; }
+  hr { border: none; border-top: 1px solid #e2d5c3; margin: 1.5em 0; }
+  @media print {
+    body { max-width: none; padding: 0; margin: 0; }
+    h1, h2, h3 { page-break-after: avoid; }
+  }
+</style>
+</head>
+<body>
+${cleanBody}
+</body>
+</html>`;
+    }
+
+    function updateMdToolPreview() {
+      const inp = document.getElementById('pdf-md-input');
+      const prev = document.getElementById('pdf-md-live-preview');
+      const stats = document.getElementById('pdf-md-stats');
+      if (!inp || !prev) return;
+      const txt = inp.value || '';
+      const words = txt.trim() ? txt.trim().split(/\s+/).length : 0;
+      const estTokens = txt.length ? Math.max(1, Math.round(txt.length / 4)) : 0;
+      if (stats) stats.textContent = `${words.toLocaleString()} words · ~${estTokens.toLocaleString()} tokens`;
+      if (!txt.trim()) {
+        prev.innerHTML = '<p class="text-xs text-[var(--ink-muted)] italic">Type or upload Markdown to see a live preview before downloading.</p>';
+        return;
+      }
+      const rendered = typeof marked !== 'undefined' ? marked.parse(txt) : `<pre>${escapeHtml(txt)}</pre>`;
+      prev.innerHTML = typeof DOMPurify !== 'undefined' ? DOMPurify.sanitize(rendered) : rendered;
+      if (activePdfTool === 'md-to-doc' && typeof renderPdfLivePreview === 'function') {
+        renderPdfLivePreview();
+      }
+    }
+
+    async function copyMarkdownAsRichText(mdText) {
+      if (!mdText || !mdText.trim()) {
+        showToast('No Markdown content to copy', 'warning');
+        return;
+      }
+      const html = typeof DOMPurify !== 'undefined' && typeof marked !== 'undefined'
+        ? DOMPurify.sanitize(marked.parse(mdText))
+        : escapeHtml(mdText);
+      try {
+        if (window.ClipboardItem && navigator.clipboard && navigator.clipboard.write) {
+          const item = new ClipboardItem({
+            'text/html': new Blob([html], { type: 'text/html' }),
+            'text/plain': new Blob([mdText], { type: 'text/plain' })
+          });
+          await navigator.clipboard.write([item]);
+        } else {
+          await navigator.clipboard.writeText(mdText);
+        }
+        showToast('Copied formatted rich text (paste into Word / Docs / Notion)', 'success');
+      } catch {
+        await navigator.clipboard.writeText(mdText);
+        showToast('Copied Markdown text to clipboard', 'info');
+      }
+    }
+
+    async function runMarkdownToDoc() {
+      const inp = document.getElementById('pdf-md-input');
+      let mdText = inp ? inp.value : '';
+      let stem = 'markdown_document';
+      if (pdfSelectedFiles.length) {
+        stem = pdfSelectedFiles[0].name.replace(/\.[^.]+$/, '') || stem;
+        if (!mdText.trim()) {
+          mdText = await pdfSelectedFiles[0].text();
+          if (inp) { inp.value = mdText; updateMdToolPreview(); }
+        }
+      }
+      if (!mdText.trim()) {
+        showToast('Upload a .md file or paste Markdown text first', 'warning');
+        return;
+      }
+      const fmt = getOptTileValue('md-out-fmt', 'pdf');
+      const runBtn = document.getElementById('pdf-run-btn');
+      pdfIsRunning = true;
+      runBtn.disabled = true;
+      ActionBtnMotion.start(runBtn, { indeterminate: true });
+      try {
+        if (fmt === 'html') {
+          const fullHtml = buildStandaloneMarkdownHtml(mdText, stem);
+          const blob = new Blob([fullHtml], { type: 'text/html;charset=utf-8' });
+          const outName = triggerBlobDownload(blob, `${stem}.html`);
+          pdfResultInfo.textContent = `Downloaded ${outName} (${formatBytes(blob.size)})`;
+          pdfSessionCompleted = true;
+          ActionBtnMotion.done(runBtn, 'Saved!', 1400);
+          showToast(`Saved ${outName}`, 'success');
+        } else if (fmt === 'pdf') {
+          const fullHtml = buildStandaloneMarkdownHtml(mdText, stem);
+          if (!backendAvailable) {
+            const win = window.open('', '_blank', 'width=900,height=700');
+            if (!win) throw new Error('Pop-up blocked. Allow pop-ups to print PDF.');
+            win.document.open();
+            win.document.write(fullHtml);
+            win.document.close();
+            win.focus();
+            setTimeout(() => win.print(), 250);
+            pdfResultInfo.textContent = 'Opened print preview (Save as PDF)';
+            ActionBtnMotion.done(runBtn, 'Print!', 1400);
+            showToast('Use your browser Print dialog -> Save as PDF', 'info');
+          } else {
+            const fd = new FormData();
+            fd.append('file', new Blob([fullHtml], { type: 'text/html;charset=utf-8' }), `${stem}.html`);
+            fd.append('orientation', 'portrait');
+            fd.append('page_size', document.getElementById('pdf-md-page-size')?.value || 'a4');
+            fd.append('margin', 'small');
+            fd.append('expand_tabs', 'false');
+            const res = await fetch('/api/pdf/html-to-pdf', { method: 'POST', body: fd });
+            if (!res.ok) {
+              const err = await res.json().catch(() => ({}));
+              throw new Error(err.detail || err.error || `PDF export failed (${res.status})`);
+            }
+            const blob = await res.blob();
+            const outName = triggerBlobDownload(blob, `${stem}.pdf`);
+            pdfResultInfo.textContent = `Downloaded ${outName} (${formatBytes(blob.size)})`;
+            pdfSessionCompleted = true;
+            ActionBtnMotion.done(runBtn, 'Saved!', 1400);
+            showToast(`Saved ${outName}`, 'success');
+          }
+        } else if (fmt === 'docx') {
+          if (!backendAvailable) {
+            throw new Error('Word (.docx) export requires the Local-Folio desktop app or local server.');
+          }
+          const fd = new FormData();
+          fd.append('markdown', mdText);
+          fd.append('title', stem);
+          const res = await fetch('/api/markdown/to-word', { method: 'POST', body: fd });
+          if (!res.ok) {
+            const err = await res.json().catch(() => ({}));
+            throw new Error(err.detail || err.error || `Word export failed (${res.status})`);
+          }
+          const blob = await res.blob();
+          const outName = triggerBlobDownload(blob, `${stem}.docx`);
+          pdfResultInfo.textContent = `Downloaded ${outName} (${formatBytes(blob.size)})`;
+          pdfSessionCompleted = true;
+          ActionBtnMotion.done(runBtn, 'Saved!', 1400);
+          showToast(`Saved ${outName}`, 'success');
+        }
+      } catch (err) {
+        ActionBtnMotion.reset(runBtn);
+        pdfResultInfo.textContent = `Error: ${err.message}`;
+        showToast(err.message, 'error');
+      } finally {
+        runBtn.disabled = false;
+        pdfIsRunning = false;
+      }
+    }
+
     async function runActivePdfTool() {
       if (pdfIsRunning) return; // Prevent duplicate concurrent API calls
+      if (activePdfTool === 'md-to-doc') {
+        await runMarkdownToDoc();
+        return;
+      }
       const meta = PDF_TOOLS_META[activePdfTool];
       const htmlUrl = (document.getElementById('pdf-html-url')?.value || '').trim();
       if (!pdfSelectedFiles.length && !(meta.optionalFile && htmlUrl)) {
@@ -6162,6 +6448,7 @@
       'excel-to-pdf': { aliases: 'excel to pdf xls to pdf xlsx to pdf spreadsheet to pdf tabel ke pdf', from: ['excel', 'xls', 'xlsx', 'table'], to: ['pdf'] },
       'from-images': { aliases: 'jpg to pdf jpeg to pdf png to pdf webp to pdf bmp to pdf image to pdf images to pdf photo to pdf picture to pdf gambar ke pdf foto ke pdf ubah foto jadi pdf', from: ['image', 'jpg', 'jpeg', 'png', 'webp', 'bmp', 'photo', 'gambar', 'foto'], to: ['pdf'] },
       'html-to-pdf': { aliases: 'web to pdf url to pdf website to pdf webpage html htm link ke pdf', from: ['html', 'htm', 'url', 'web'], to: ['pdf'] },
+      'md-to-doc': { aliases: 'markdown to pdf md to pdf markdown to word md to docx markdown to html md to html markdown converter export preview ubah md ke pdf word html', from: ['md', 'markdown', 'txt'], to: ['pdf', 'word', 'docx', 'html'] },
       'watermark': { aliases: 'stamp draft confidential branding text overlay tanda air stempel tulisan', from: ['pdf'], to: ['pdf'] },
       'page-numbers': { aliases: 'numbering pagination footer header halaman penomoran nomor halaman', from: ['pdf'], to: ['pdf'] },
       'sign': { aliases: 'signature autograph e-sign draw hand tanda tangan ttd paraf', from: ['pdf'], to: ['pdf'] },
@@ -6697,6 +6984,37 @@
           ActionBtnMotion.reset(btn);
           showToast(err.message || 'ZIP export failed', 'error');
         }
+      });
+      document.getElementById('clean-md-btn')?.addEventListener('click', () => {
+        const it = fileQueue.find(i => i.id === activeFileId);
+        if (!it?.markdown) return;
+        const cleaned = it.markdown
+          .replace(/^[ \t]*Page \d+\s*(?:of\s*\d+)?[ \t]*$/gim, '')
+          .replace(/\n{3,}/g, '\n\n')
+          .trim();
+        it.markdown = cleaned;
+        renderInspector();
+        showToast('Cleaned extra blank lines & page numbers', 'success');
+      });
+      document.getElementById('send-md-to-export-btn')?.addEventListener('click', () => {
+        const it = fileQueue.find(i => i.id === activeFileId);
+        if (!it?.markdown) {
+          showToast('Convert a file first before exporting', 'warning');
+          return;
+        }
+        switchView('pdf');
+        selectPdfTool('md-to-doc', true);
+        const inp = document.getElementById('pdf-md-input');
+        if (inp) {
+          inp.value = it.markdown;
+          updateMdToolPreview();
+        }
+        showToast('Loaded Markdown into PDF / Word / HTML exporter', 'info');
+      });
+      document.getElementById('pdf-md-input')?.addEventListener('input', () => updateMdToolPreview());
+      document.getElementById('pdf-md-page-size')?.addEventListener('change', () => renderPdfLivePreview());
+      document.getElementById('pdf-md-copy-rich-btn')?.addEventListener('click', () => {
+        copyMarkdownAsRichText(document.getElementById('pdf-md-input')?.value || '');
       });
       document.getElementById('copy-md-btn').addEventListener('click', () => {
         const it = fileQueue.find(i => i.id === activeFileId);
